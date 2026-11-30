@@ -50,13 +50,6 @@
     "test-cov": "jest --no-cache --coverage",
     "doc": "typedoc --name 'JSON Forms React Core' --out docs src"
   },
-  "ava": {
-    "verbose": true,
-    "require": [
-      "babel-register"
-    ],
-    "babel": "inherit"
-  },
   "jest": {
     "moduleFileExtensions": [
       "ts",

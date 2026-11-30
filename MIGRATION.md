@@ -77,6 +77,14 @@ The form data that a renderer gets is no longer a proxy.
 A change of the data thus needs a `dispatch` of an `update` action, which the `useJsonFormsControl` composition and its relatives do for you through `handleChange`.
 A custom renderer that writes into the data object directly, for example with a `v-model` on a nested field, must use `handleChange` instead.
 
+### Vue and Vue Vanilla bundles now target ES2021
+
+The ESM and CJS bundles of `@jsonforms/vue` and `@jsonforms/vue-vanilla` are no longer transpiled to ES5 with Babel.
+They now target ES2021, like the ESM bundles of `@jsonforms/core` already do, and use syntax such as arrow functions, object spread, optional chaining (`?.`) and nullish coalescing (`??`).
+
+Modern browsers and bundlers support this out of the box.
+If your application has to support environments without ES2021 support, configure your bundler to transpile these packages from `node_modules`.
+
 ## Migrating to JSON Forms 3.8
 
 ### `Translator` type changed from overloaded signatures to a generic conditional type
