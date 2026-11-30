@@ -91,7 +91,6 @@
     "@vue/tsconfig": "^0.5.1",
     "ajv": "^8.18.0",
     "ajv-keywords": "^5.1.0",
-    "core-js": "^3.9.1",
     "cross-env": "^10.1.0",
     "dayjs": "^1.11.11",
     "eslint": "^8.57.0",

@@ -21,26 +21,9 @@ module.exports = {
         loader: 'source-map-loader',
       },
       {
-        test: /\.tsx?$/, // All ts and tsx files will be process by
-        use: [
-          // first ts-loader, then babel-loader
-          {
-            loader: 'babel-loader',
-            options: {
-              presets: ['@babel/preset-env'],
-            },
-          },
-          { loader: 'ts-loader' },
-        ],
-        exclude: /node_modules/, // ignore node_modules
-      },
-      {
-        test: /\.jsx?$/, // all js and jsx files will be processed by
-        loader: 'babel-loader', // babel-loader
-        options: {
-          presets: ['@babel/preset-env'],
-        },
-        exclude: /node_modules/, // ignore node_modules
+        test: /\.tsx?$/,
+        loader: 'ts-loader',
+        exclude: /node_modules/,
       },
     ],
   },
