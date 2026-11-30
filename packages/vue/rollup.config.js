@@ -1,6 +1,5 @@
 import vue from 'rollup-plugin-vue';
 import alias from '@rollup/plugin-alias';
-import babel from 'rollup-plugin-babel';
 import typescript from 'rollup-plugin-typescript2';
 import cleanup from 'rollup-plugin-cleanup';
 import { visualizer } from 'rollup-plugin-visualizer';
@@ -40,10 +39,6 @@ const buildFormats = [
           isProduction: true,
         },
       }),
-      babel({
-        exclude: 'node_modules/**',
-        extensions: ['.js', '.jsx', '.ts', '.tsx', '.vue'],
-      }),
       cleanup({ extensions: ['js', 'ts', 'jsx', 'tsx', 'vue'] }),
       visualizer({ open: false }),
     ],
@@ -60,7 +55,6 @@ const buildFormats = [
         tsconfigOverride: {
           include: null,
           exclude: ['node_modules', 'tests', 'dev'],
-          target: 'ES5',
         },
       }),
       alias({
@@ -71,10 +65,6 @@ const buildFormats = [
         template: {
           isProduction: true,
         },
-      }),
-      babel({
-        exclude: 'node_modules/**',
-        extensions: ['.js', '.jsx', '.ts', '.tsx', '.vue'],
       }),
       cleanup({ extensions: ['js', 'ts', 'jsx', 'tsx', 'vue'] }),
     ],
