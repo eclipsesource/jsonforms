@@ -67,15 +67,13 @@ class Gen {
     return schema;
   };
 
-  properties = (data: any): Properties => {
-    const emptyProps: Properties = {};
-
-    return Object.keys(data).reduce((acc: Properties, propName: string) => {
-      acc[propName] = this.property(data[propName]);
-
-      return acc;
-    }, emptyProps);
-  };
+  properties = (data: any): Properties =>
+    Object.fromEntries(
+      Object.keys(data).map((propName) => [
+        propName,
+        this.property(data[propName]),
+      ])
+    );
 
   property = (data: any): JsonSchema4 => {
     switch (typeof data) {
@@ -123,7 +121,8 @@ class Gen {
         return {
           type: 'array',
           items: {
-            oneOf: uniqueProperties,
+            // An item can match multiple inferred schemas.
+            anyOf: uniqueProperties,
           },
         };
       }
