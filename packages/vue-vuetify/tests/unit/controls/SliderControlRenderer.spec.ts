@@ -1,0 +1,100 @@
+import type { ControlElement, JsonSchema } from '@jsonforms/core';
+import { JsonForms } from '@jsonforms/vue';
+import { flushPromises, mount } from '@vue/test-utils';
+import { markRaw } from 'vue';
+import { createVuetify } from 'vuetify';
+import { VSlider } from 'vuetify/components';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { entry } from '../../../src/controls/SliderControlRenderer.entry';
+
+const uischema: ControlElement = {
+  type: 'Control',
+  scope: '#',
+  options: { slider: true },
+};
+
+const mountSlider = (schema: JsonSchema, data: number) =>
+  mount(JsonForms, {
+    props: { schema, uischema, data, renderers: markRaw([entry]) },
+    global: { plugins: [createVuetify()] },
+  });
+
+beforeEach(() => {
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+});
+
+afterEach(() => vi.unstubAllGlobals());
+
+it('selects zero-based multiples when both bounds are off-grid', async () => {
+  const form = mountSlider(
+    { type: 'integer', minimum: 1, maximum: 9, multipleOf: 2, default: 2 },
+    2,
+  );
+  try {
+    await flushPromises();
+    const slider = form.getComponent(VSlider);
+    expect(slider.props()).toMatchObject({
+      min: 2,
+      max: 8,
+      step: 2,
+      modelValue: 2,
+    });
+    const thumb = form.get('[role="slider"]');
+
+    await thumb.trigger('keydown', { key: 'ArrowRight' });
+    await flushPromises();
+    expect(form.emitted('change')).toContainEqual([{ data: 4, errors: [] }]);
+
+    await thumb.trigger('keydown', { key: 'End' });
+    await flushPromises();
+    expect(form.emitted('change')).toContainEqual([{ data: 8, errors: [] }]);
+  } finally {
+    form.unmount();
+  }
+});
+
+it('preserves imported data and rejects changes outside exclusive decimal bounds', async () => {
+  const form = mountSlider(
+    {
+      type: 'number',
+      minimum: -0.5,
+      maximum: 0.5,
+      exclusiveMinimum: -0.4,
+      exclusiveMaximum: 0.4,
+      multipleOf: 0.2,
+      default: 0,
+    },
+    0.1,
+  );
+  try {
+    await flushPromises();
+    const slider = form.getComponent(VSlider);
+    expect(slider.props()).toMatchObject({
+      min: -0.2,
+      max: 0.2,
+      step: 0.2,
+      modelValue: 0.2,
+    });
+    const initial = (form.emitted('change') ?? []).map((args) => args[0]);
+    expect(initial).toEqual([expect.objectContaining({ data: 0.1 })]);
+
+    slider.vm.$emit('update:modelValue', -0.4);
+    await flushPromises();
+    expect((form.emitted('change') ?? []).map((args) => args[0])).toEqual(
+      initial,
+    );
+
+    slider.vm.$emit('update:modelValue', -0.2);
+    await flushPromises();
+    expect(form.emitted('change')).toContainEqual([{ data: -0.2, errors: [] }]);
+  } finally {
+    form.unmount();
+  }
+});
