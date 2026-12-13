@@ -13,9 +13,18 @@ const uischema: ControlElement = {
   options: { slider: true },
 };
 
-const mountSlider = (schema: JsonSchema, data: number) =>
+const mountSlider = (
+  schema: JsonSchema,
+  data: number | undefined,
+  options: ControlElement['options'] = {},
+) =>
   mount(JsonForms, {
-    props: { schema, uischema, data, renderers: markRaw([entry]) },
+    props: {
+      schema,
+      uischema: { ...uischema, options: { ...uischema.options, ...options } },
+      data,
+      renderers: markRaw([entry]),
+    },
     global: { plugins: [createVuetify()] },
   });
 
@@ -94,6 +103,74 @@ it('preserves imported data and rejects changes outside exclusive decimal bounds
     slider.vm.$emit('update:modelValue', -0.2);
     await flushPromises();
     expect(form.emitted('change')).toContainEqual([{ data: -0.2, errors: [] }]);
+  } finally {
+    form.unmount();
+  }
+});
+
+it('keeps authored widget options from lifting readonly or unusable state', async () => {
+  const grid = {
+    type: 'number',
+    minimum: 1,
+    maximum: 1.5,
+    multipleOf: 2,
+    default: 1,
+  };
+  const vuetify = { 'v-slider': { disabled: false, readonly: false } };
+  const unusable = mountSlider(grid, 1, { vuetify });
+  const readonly = mountSlider({ ...grid, maximum: 10 }, 2, {
+    readonly: true,
+    vuetify,
+  });
+  try {
+    await flushPromises();
+    expect(unusable.getComponent(VSlider).props('disabled')).toBe(true);
+    expect(unusable.text()).toContain('No selectable values in this range');
+    expect(readonly.get('[role="slider"]').attributes('aria-readonly')).toBe(
+      'true',
+    );
+  } finally {
+    unusable.unmount();
+    readonly.unmount();
+  }
+});
+
+it('presents the default position as unset until the user edits it', async () => {
+  const form = mountSlider(
+    { type: 'integer', minimum: 1, maximum: 9, multipleOf: 2, default: 2 },
+    undefined,
+  );
+  try {
+    await flushPromises();
+    const thumb = form.get('[role="slider"]');
+    expect(thumb.attributes('aria-valuenow')).toBe('2');
+    expect(thumb.attributes('aria-valuetext')).toBe('Not set');
+    expect(form.text()).toContain('Not set');
+    expect(
+      (form.emitted('change') ?? []).some(
+        ([event]) => (event as { data?: unknown }).data !== undefined,
+      ),
+    ).toBe(false);
+  } finally {
+    form.unmount();
+  }
+});
+
+it('disables a decimal grid when conversion loses a digit at a selectable endpoint', async () => {
+  const form = mountSlider(
+    {
+      type: 'number',
+      minimum: 0.10000000000000002,
+      maximum: 0.10000000000000006,
+      multipleOf: 1.3e-17,
+      default: 0.10000000000000002,
+    },
+    undefined,
+  );
+  try {
+    await flushPromises();
+    expect(form.getComponent(VSlider).props('disabled')).toBe(true);
+    expect(form.text()).toContain('No selectable values in this range');
   } finally {
     form.unmount();
   }
