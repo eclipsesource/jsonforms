@@ -167,6 +167,16 @@ test('mapStateToCellProps - enabled via ownProps ', (t) => {
   t.true(props.enabled);
 });
 
+test('mapStateToCellProps - disabled via readOnly schema despite enabled via ownProps', (t) => {
+  const ownProps = {
+    enabled: true,
+    uischema: coreUISchema,
+    schema: { type: 'string', readOnly: true } as JsonSchema,
+  };
+  const props = mapStateToCellProps(createState(coreUISchema), ownProps);
+  t.false(props.enabled);
+});
+
 test('mapStateToCellProps - disabled via ownProps ', (t) => {
   const uischema = {
     ...coreUISchema,
