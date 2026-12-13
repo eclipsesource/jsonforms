@@ -4,7 +4,7 @@ function numericBounds(schema: JsonSchema) {
   const bound = (
     inclusive: number | undefined,
     exclusive: number | boolean | undefined,
-    lower: boolean,
+    lower: boolean
   ) => {
     const limit = Number.isFinite(inclusive) ? inclusive : undefined;
     if (
@@ -24,45 +24,92 @@ function numericBounds(schema: JsonSchema) {
   };
 }
 
-/** Exact decimal arithmetic for the slider's zero-based multipleOf grid. */
+/** Exact decimal arithmetic for bounded slider positions. */
 function decimal(value: number) {
   const [mantissa, exponent = '0'] = String(value).split('e');
   const [whole, fraction = ''] = mantissa.split('.');
   const scale = fraction.length - Number(exponent);
   return {
-    numerator:
+    coefficient:
       BigInt(whole + fraction) * (scale < 0 ? 10n ** BigInt(-scale) : 1n),
-    denominator: scale > 0 ? 10n ** BigInt(scale) : 1n,
     scale: Math.max(0, scale),
   };
 }
+
 function floor(n: bigint, d: bigint) {
-  return n / d - (n < 0 && n % d !== 0n ? 1n : 0n);
+  return n / d - (n < 0n && n % d !== 0n ? 1n : 0n);
 }
+
 function gcd(a: bigint, b: bigint): bigint {
   return b === 0n ? a : gcd(b, a % b);
+}
+
+function parseCoefficient(coefficient: bigint, scale: number) {
+  return Number(`${coefficient}e-${scale}`);
+}
+
+function represents(value: number, coefficient: bigint, scale: number) {
+  if (
+    !Number.isFinite(value) ||
+    (Number.isInteger(value) && !Number.isSafeInteger(value))
+  ) {
+    return false;
+  }
+  const decoded = decimal(value);
+  return (
+    decoded.coefficient * 10n ** BigInt(scale) ===
+    coefficient * 10n ** BigInt(decoded.scale)
+  );
+}
+
+function rangeIsRepresentable(
+  first: bigint,
+  last: bigint,
+  step: bigint,
+  scale: number
+) {
+  if (scale === 0) return last - first <= BigInt(Number.MAX_SAFE_INTEGER);
+  // Normal binary64 values round-trip 15 significant decimal digits. Prove the
+  // entire grid with that bound, or verify a small grid point by point.
+  const limit = 999_999_999_999_999n;
+  if (scale <= 307 && first >= -limit && last <= limit) return true;
+  if ((last - first) / step >= 64n) return false;
+  for (let coefficient = first; coefficient <= last; coefficient += step) {
+    if (!represents(parseCoefficient(coefficient, scale), coefficient, scale))
+      return false;
+  }
+  return true;
 }
 
 export function sliderState(schema: JsonSchema, data: unknown) {
   const bounds = numericBounds(schema);
   const lower = bounds.minimum ?? { value: 0, exclusive: false };
   const upper = bounds.maximum ?? { value: 100, exclusive: false };
+  const integer = schema.type === 'integer';
+  const relative = !integer && schema.multipleOf === undefined;
   const authoredStep = schema.multipleOf ?? 1;
   const invalidStep = !Number.isFinite(authoredStep) || authoredStep <= 0;
   let increment = decimal(invalidStep ? 1 : authoredStep);
-  if (schema.type === 'integer') {
+  if (integer) {
     increment = {
-      numerator:
-        increment.numerator / gcd(increment.numerator, increment.denominator),
-      denominator: 1n,
+      coefficient:
+        increment.coefficient /
+        gcd(increment.coefficient, 10n ** BigInt(increment.scale)),
       scale: 0,
     };
   }
+
+  const origin = decimal(relative ? lower.value : 0);
+  const scale = Math.max(origin.scale, increment.scale);
+  const units = 10n ** BigInt(scale);
+  const offset = origin.coefficient * 10n ** BigInt(scale - origin.scale);
+  const stride = increment.coefficient * 10n ** BigInt(scale - increment.scale);
   const quotient = (value: number) => {
     const input = decimal(value);
+    const denominator = 10n ** BigInt(input.scale);
     return {
-      numerator: input.numerator * increment.denominator,
-      denominator: input.denominator * increment.numerator,
+      numerator: input.coefficient * units - offset * denominator,
+      denominator: stride * denominator,
     };
   };
   const minRatio = quotient(lower.value);
@@ -77,30 +124,22 @@ export function sliderState(schema: JsonSchema, data: unknown) {
     (upper.exclusive && maxRatio.numerator % maxRatio.denominator === 0n
       ? 1n
       : 0n);
-  const at = (index: bigint) =>
-    Number(`${index * increment.numerator}e-${increment.scale}`);
-  const minimum = at(first);
-  const maximum = at(last);
-  const step = at(1n);
-  const represents = (index: bigint, value: number) => {
-    if (
-      !(
-        Number.isFinite(value) &&
-        (!Number.isInteger(value) || Number.isSafeInteger(value))
-      )
-    )
-      return false;
-    const ratio = quotient(value);
-    return ratio.numerator === index * ratio.denominator;
-  };
+  const firstCoefficient = offset + first * stride;
+  const lastCoefficient = offset + last * stride;
+  const minimum = parseCoefficient(firstCoefficient, scale);
+  const maximum = parseCoefficient(lastCoefficient, scale);
+  const step = parseCoefficient(stride, scale);
   const usable =
     !invalidStep &&
     first <= last &&
-    represents(first, minimum) &&
-    represents(last, maximum) &&
-    represents(1n, step) &&
-    (minimum === maximum ||
-      (minimum + step > minimum && maximum - step < maximum));
+    represents(minimum, firstCoefficient, scale) &&
+    represents(maximum, lastCoefficient, scale) &&
+    represents(step, stride, scale) &&
+    rangeIsRepresentable(firstCoefficient, lastCoefficient, stride, scale);
+  const useNumericInput =
+    !invalidStep &&
+    !usable &&
+    (first <= last || (relative && lower.value < upper.value));
   const accepts = (value: unknown): value is number => {
     if (!usable || typeof value !== 'number' || !Number.isFinite(value))
       return false;
@@ -111,6 +150,11 @@ export function sliderState(schema: JsonSchema, data: unknown) {
       value <= maximum
     );
   };
+  const inBounds = (value: unknown) =>
+    typeof value === 'number' &&
+    Number.isFinite(value) &&
+    (lower.exclusive ? value > lower.value : value >= lower.value) &&
+    (upper.exclusive ? value < upper.value : value <= upper.value);
   const fallback =
     typeof schema.default === 'number' && Number.isFinite(schema.default)
       ? schema.default
@@ -120,19 +164,19 @@ export function sliderState(schema: JsonSchema, data: unknown) {
   const ratio = quotient(Number.isFinite(candidate) ? candidate : 0);
   const rounded = floor(
     ratio.numerator * 2n + ratio.denominator,
-    ratio.denominator * 2n,
+    ratio.denominator * 2n
   );
-  const position = usable
-    ? at(rounded < first ? first : rounded > last ? last : rounded)
-    : 0;
+  const index = rounded < first ? first : rounded > last ? last : rounded;
   return {
     minimum: usable ? minimum : 0,
     maximum: usable ? maximum : 1,
     step: usable ? step : 1,
-    position,
+    position: usable ? parseCoefficient(offset + index * stride, scale) : 0,
     usable,
+    useNumericInput,
+    singleValue: usable && first === last,
     missing: data === undefined,
-    invalid: data !== undefined && !accepts(data),
+    invalid: data !== undefined && !(relative ? inBounds(data) : accepts(data)),
     accepts,
   };
 }
