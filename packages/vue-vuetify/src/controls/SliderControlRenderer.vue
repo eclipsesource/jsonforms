@@ -6,13 +6,12 @@
     :appliedOptions="appliedOptions"
   >
     <v-slider
-      :step="control.schema.multipleOf || 1"
-      :min="control.schema.minimum"
-      :max="control.schema.maximum"
       :thumb-label="true"
       :id="control.id + '-input'"
       :class="styles.control.input"
-      :disabled="!control.enabled"
+      :disabled="
+        !control.enabled || !slider.usable || slider.minimum === slider.maximum
+      "
       :readonly="control.readonly"
       :autofocus="appliedOptions.focus"
       :placeholder="appliedOptions.placeholder"
@@ -21,9 +20,12 @@
       :persistent-hint="persistentHint()"
       :required="control.required"
       :error-messages="control.errors"
-      :model-value="control.data"
       v-bind="vuetifyProps('v-slider')"
-      @update:model-value="onChange"
+      :step="slider.step"
+      :min="slider.minimum"
+      :max="slider.maximum"
+      :model-value="slider.position"
+      @update:model-value="commit"
       @focus="handleFocus"
       @blur="handleBlur"
     >
@@ -39,7 +41,8 @@
 
 <script lang="ts">
 import { type ControlElement } from '@jsonforms/core';
-import { defineComponent } from 'vue';
+import { computed, defineComponent } from 'vue';
+import { sliderState } from './sliderState';
 import {
   rendererProps,
   useJsonFormsControl,
@@ -59,9 +62,17 @@ const controlRenderer = defineComponent({
     ...rendererProps<ControlElement>(),
   },
   setup(props: RendererProps<ControlElement>) {
-    return useVuetifyControl(useJsonFormsControl(props), (value) => {
-      return Number(value);
-    });
+    const binding = useVuetifyControl(useJsonFormsControl(props));
+    const slider = computed(() =>
+      sliderState(binding.control.value.schema, binding.control.value.data),
+    );
+    const commit = (value: number) => {
+      const { enabled, readonly } = binding.control.value;
+      if (enabled && !readonly && slider.value.accepts(value)) {
+        binding.onChange(value);
+      }
+    };
+    return { ...binding, slider, commit };
   },
 });
 
