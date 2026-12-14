@@ -24,7 +24,6 @@ function numericBounds(schema: JsonSchema) {
   };
 }
 
-/** Exact decimal arithmetic for bounded slider positions. */
 function decimal(value: number) {
   const [mantissa, exponent = '0'] = String(value).split('e');
   const [whole, fraction = ''] = mantissa.split('.');
@@ -44,72 +43,79 @@ function gcd(a: bigint, b: bigint): bigint {
   return b === 0n ? a : gcd(b, a % b);
 }
 
-function parseCoefficient(coefficient: bigint, scale: number) {
-  return Number(`${coefficient}e-${scale}`);
+// Match Vuetify's fixed-point rounding, including its treatment of exponent notation.
+const widgetDecimals = (value: number) =>
+  (String(value).split('.')[1] ?? '').length;
+
+type NumericBound = { value: number; exclusive: boolean };
+
+// A float just inside an open endpoint keeps even a sub-unit interval usable.
+function adjacentFloat(value: number, direction: 1 | -1) {
+  if (value === 0) return direction * Number.MIN_VALUE;
+  const bits = new DataView(new ArrayBuffer(8));
+  bits.setFloat64(0, value);
+  const increment = value > 0 ? direction : -direction;
+  bits.setBigUint64(0, bits.getBigUint64(0) + BigInt(increment));
+  return bits.getFloat64(0);
 }
 
-function represents(value: number, coefficient: bigint, scale: number) {
-  if (
-    !Number.isFinite(value) ||
-    (Number.isInteger(value) && !Number.isSafeInteger(value))
-  ) {
-    return false;
-  }
-  const decoded = decimal(value);
-  return (
-    decoded.coefficient * 10n ** BigInt(scale) ===
-    coefficient * 10n ** BigInt(decoded.scale)
-  );
-}
+const isNumber = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isFinite(value);
 
-function rangeIsRepresentable(
-  first: bigint,
-  last: bigint,
-  step: bigint,
-  scale: number
+function continuousState(
+  lower: NumericBound,
+  upper: NumericBound,
+  candidate: number | undefined
 ) {
-  if (scale === 0) return last - first <= BigInt(Number.MAX_SAFE_INTEGER);
-  // Normal binary64 values round-trip 15 significant decimal digits. Prove the
-  // entire grid with that bound, or verify a small grid point by point.
-  const limit = 999_999_999_999_999n;
-  if (scale <= 307 && first >= -limit && last <= limit) return true;
-  if ((last - first) / step >= 64n) return false;
-  for (let coefficient = first; coefficient <= last; coefficient += step) {
-    if (!represents(parseCoefficient(coefficient, scale), coefficient, scale))
-      return false;
-  }
-  return true;
+  const minimum = lower.exclusive ? adjacentFloat(lower.value, 1) : lower.value;
+  const maximum = upper.exclusive
+    ? adjacentFloat(upper.value, -1)
+    : upper.value;
+  const usable = Number.isFinite(maximum - minimum) && minimum <= maximum;
+  // Vuetify rounds to the precision of its minimum and step. Free movement
+  // keeps an open endpoint or a finer upper bound from rounding out of range.
+  const step =
+    lower.exclusive ||
+    upper.exclusive ||
+    (usable &&
+      Math.max(decimal(maximum).scale, decimal(minimum).scale) >
+        widgetDecimals(minimum))
+      ? 0
+      : 1;
+  const accepts = (value: unknown): value is number =>
+    usable && isNumber(value) && value >= minimum && value <= maximum;
+  return {
+    minimum,
+    maximum,
+    step,
+    usable,
+    precisionLimited: !usable && minimum <= maximum,
+    position: Math.min(maximum, Math.max(minimum, candidate ?? minimum)),
+    accepts,
+    normalize: (value: unknown) => (accepts(value) ? value : undefined),
+  };
 }
 
-export function sliderState(schema: JsonSchema, data: unknown) {
-  const bounds = numericBounds(schema);
-  const lower = bounds.minimum ?? { value: 0, exclusive: false };
-  const upper = bounds.maximum ?? { value: 100, exclusive: false };
-  const integer = schema.type === 'integer';
-  const relative = !integer && schema.multipleOf === undefined;
-  const authoredStep = schema.multipleOf ?? 1;
-  const invalidStep = !Number.isFinite(authoredStep) || authoredStep <= 0;
-  let increment = decimal(invalidStep ? 1 : authoredStep);
-  if (integer) {
-    increment = {
-      coefficient:
-        increment.coefficient /
-        gcd(increment.coefficient, 10n ** BigInt(increment.scale)),
-      scale: 0,
-    };
-  }
-
-  const origin = decimal(relative ? lower.value : 0);
-  const scale = Math.max(origin.scale, increment.scale);
+function gridState(
+  authoredStep: number,
+  integer: boolean,
+  lower: NumericBound,
+  upper: NumericBound,
+  candidate: number | undefined
+) {
+  const validStep = isNumber(authoredStep) && authoredStep > 0;
+  const increment = decimal(validStep ? authoredStep : 1);
+  const scale = integer ? 0 : increment.scale;
+  const stride = integer
+    ? increment.coefficient /
+      gcd(increment.coefficient, 10n ** BigInt(increment.scale))
+    : increment.coefficient;
   const units = 10n ** BigInt(scale);
-  const offset = origin.coefficient * 10n ** BigInt(scale - origin.scale);
-  const stride = increment.coefficient * 10n ** BigInt(scale - increment.scale);
   const quotient = (value: number) => {
     const input = decimal(value);
-    const denominator = 10n ** BigInt(input.scale);
     return {
-      numerator: input.coefficient * units - offset * denominator,
-      denominator: stride * denominator,
+      numerator: input.coefficient * units,
+      denominator: stride * 10n ** BigInt(input.scale),
     };
   };
   const minRatio = quotient(lower.value);
@@ -124,59 +130,96 @@ export function sliderState(schema: JsonSchema, data: unknown) {
     (upper.exclusive && maxRatio.numerator % maxRatio.denominator === 0n
       ? 1n
       : 0n);
-  const firstCoefficient = offset + first * stride;
-  const lastCoefficient = offset + last * stride;
-  const minimum = parseCoefficient(firstCoefficient, scale);
-  const maximum = parseCoefficient(lastCoefficient, scale);
-  const step = parseCoefficient(stride, scale);
+  const at = (index: bigint) => Number(`${index * stride}e-${scale}`);
+  const minimum = at(first);
+  const maximum = at(last);
+  const abs = (value: bigint) => (value < 0n ? -value : value);
+  const largest =
+    abs(first) > abs(last) ? abs(first) * stride : abs(last) * stride;
+  const step = at(1n);
+  const safeInteger = BigInt(Number.MAX_SAFE_INTEGER);
+  // A common bound proves every point, including the interior. Vuetify uses
+  // toFixed (maximum scale 100) when it rounds stepped slider values.
+  const representable =
+    scale === 0
+      ? largest <= safeInteger && (last - first) * stride <= safeInteger
+      : scale <= Math.max(widgetDecimals(minimum), widgetDecimals(step)) &&
+        largest < 10n ** 15n;
+  // A singleton uses a zero-width track with stepping disabled, so it only
+  // needs to round-trip that value and never uses Vuetify's toFixed.
+  const singleRatio =
+    first === last && isNumber(minimum) ? quotient(minimum) : undefined;
+  const exactSingle =
+    singleRatio !== undefined &&
+    (!Number.isInteger(minimum) || Number.isSafeInteger(minimum)) &&
+    singleRatio.numerator === first * singleRatio.denominator;
   const usable =
-    !invalidStep &&
+    validStep &&
     first <= last &&
-    represents(minimum, firstCoefficient, scale) &&
-    represents(maximum, lastCoefficient, scale) &&
-    represents(step, stride, scale) &&
-    rangeIsRepresentable(firstCoefficient, lastCoefficient, stride, scale);
-  const useNumericInput =
-    !invalidStep &&
-    !usable &&
-    (first <= last || (relative && lower.value < upper.value));
+    (first === last ? exactSingle : representable);
   const accepts = (value: unknown): value is number => {
-    if (!usable || typeof value !== 'number' || !Number.isFinite(value))
+    if (!usable || !isNumber(value) || value < minimum || value > maximum)
       return false;
     const ratio = quotient(value);
-    return (
-      ratio.numerator % ratio.denominator === 0n &&
-      value >= minimum &&
-      value <= maximum
-    );
+    return ratio.numerator % ratio.denominator === 0n;
   };
-  const inBounds = (value: unknown) =>
-    typeof value === 'number' &&
-    Number.isFinite(value) &&
-    (lower.exclusive ? value > lower.value : value >= lower.value) &&
-    (upper.exclusive ? value < upper.value : value <= upper.value);
-  const fallback =
-    typeof schema.default === 'number' && Number.isFinite(schema.default)
-      ? schema.default
-      : minimum;
-  const candidate =
-    typeof data === 'number' && Number.isFinite(data) ? data : fallback;
-  const ratio = quotient(Number.isFinite(candidate) ? candidate : 0);
-  const rounded = floor(
-    ratio.numerator * 2n + ratio.denominator,
-    ratio.denominator * 2n
-  );
-  const index = rounded < first ? first : rounded > last ? last : rounded;
+
+  const nearest = (value: number) => {
+    const ratio = quotient(value);
+    const index = floor(
+      2n * ratio.numerator + ratio.denominator,
+      2n * ratio.denominator
+    );
+    return at(index < first ? first : index > last ? last : index);
+  };
+  const normalize = (value: unknown) => {
+    if (!usable || !isNumber(value) || value < minimum || value > maximum)
+      return undefined;
+    if (scale === 0) return accepts(value) ? value : undefined;
+    const snapped = nearest(value);
+    // Allow floating-point noise from the widget, while rejecting off-grid input.
+    const tolerance =
+      2 * Number.EPSILON * Math.max(Math.abs(value), Math.abs(snapped), step);
+    return Math.abs(value - snapped) <= tolerance ? snapped : undefined;
+  };
+
   return {
-    minimum: usable ? minimum : 0,
-    maximum: usable ? maximum : 1,
-    step: usable ? step : 1,
-    position: usable ? parseCoefficient(offset + index * stride, scale) : 0,
+    minimum,
+    maximum,
+    step: first === last ? 0 : step,
+    position: usable && candidate !== undefined ? nearest(candidate) : minimum,
     usable,
-    useNumericInput,
-    singleValue: usable && first === last,
-    missing: data === undefined,
-    invalid: data !== undefined && !(relative ? inBounds(data) : accepts(data)),
+    precisionLimited: validStep && first <= last && !usable,
     accepts,
+    normalize,
+  };
+}
+
+export function sliderState(schema: JsonSchema, data: unknown) {
+  const bounds = numericBounds(schema);
+  const lower = bounds.minimum ?? { value: 0, exclusive: false };
+  const upper = bounds.maximum ?? { value: 100, exclusive: false };
+  const candidate = isNumber(data)
+    ? data
+    : isNumber(schema.default)
+    ? schema.default
+    : undefined;
+  const integer = schema.type === 'integer';
+  const state =
+    !integer && schema.multipleOf === undefined
+      ? continuousState(lower, upper, candidate)
+      : gridState(schema.multipleOf ?? 1, integer, lower, upper, candidate);
+  return {
+    minimum: state.usable ? state.minimum : 0,
+    maximum: state.usable ? state.maximum : 1,
+    step: state.usable ? state.step : 1,
+    position: state.usable ? state.position : 0,
+    usable: state.usable,
+    precisionLimited: state.precisionLimited,
+    singleValue: state.usable && state.minimum === state.maximum,
+    missing: data === undefined,
+    invalid: data !== undefined && !state.accepts(data),
+    accepts: state.accepts,
+    normalize: state.normalize,
   };
 }

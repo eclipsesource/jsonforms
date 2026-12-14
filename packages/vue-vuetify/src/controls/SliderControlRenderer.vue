@@ -1,44 +1,11 @@
 <template>
-  <component
-    v-if="slider.useNumericInput"
-    :is="numericRenderer"
-    v-bind="$props"
-  >
-    <template v-for="(_, name) in $slots" #[name]="slotProps"
-      ><slot :name="name" v-bind="slotProps ?? {}"
-    /></template>
-  </component>
   <control-wrapper
-    v-else
     v-bind="controlWrapper"
     :styles="styles"
     :isFocused="isFocused"
     :appliedOptions="appliedOptions"
   >
-    <div v-if="slider.singleValue">
-      <div>{{ computedLabel }}</div>
-      <span v-if="valueStatus" :id="control.id + '-slider-status'">{{
-        valueStatus
-      }}</span>
-      <v-btn
-        :id="control.id + '-input'"
-        type="button"
-        :disabled="!control.enabled || control.readonly"
-        :autofocus="appliedOptions.focus"
-        :aria-describedby="
-          valueStatus ? control.id + '-slider-status' : undefined
-        "
-        @click="commit(slider.minimum)"
-        @focus="handleFocus"
-        @blur="handleBlur"
-        >{{ singleValueLabel }}</v-btn
-      >
-      <div v-for="error in sliderErrors" :key="error" role="alert">
-        {{ error }}
-      </div>
-    </div>
     <v-slider
-      v-else
       v-bind="{
         ...vuetifyProps('v-slider'),
         ...(valueStatus ? { 'aria-valuetext': valueStatus } : {}),
@@ -57,7 +24,10 @@
       :min="slider.minimum"
       :max="slider.maximum"
       :model-value="slider.position"
-      @update:model-value="commit"
+      @update:model-value="commitPosition"
+      @end="commitEnd"
+      @keydown.capture="commitSingleKey"
+      @keyup="confirmKey"
       @focus="handleFocus"
       @blur="handleBlur"
     >
@@ -84,16 +54,12 @@ import {
 import { default as ControlWrapper } from './ControlWrapper.vue';
 import { useVuetifyControl } from '../util';
 import { sliderState } from '../util/slider';
-import { VBtn, VSlider } from 'vuetify/components';
-
-import IntegerControlRenderer from './IntegerControlRenderer.vue';
-import NumberControlRenderer from './NumberControlRenderer.vue';
+import { VSlider } from 'vuetify/components';
 
 const controlRenderer = defineComponent({
   name: 'slider-control-renderer',
   components: {
     ControlWrapper,
-    VBtn,
     VSlider,
   },
   props: {
@@ -105,10 +71,6 @@ const controlRenderer = defineComponent({
       sliderState(binding.control.value.schema, binding.control.value.data)
     );
     const t = useTranslator();
-    const singleValueLabel = computed(() => {
-      const value = slider.value.minimum;
-      return t.value('slider.setValue', `Set to ${value}`, { value });
-    });
     const valueStatus = computed(() => {
       if (!slider.value.usable) return undefined;
       if (slider.value.missing) return t.value('control.notSet', 'Not set');
@@ -124,6 +86,11 @@ const controlRenderer = defineComponent({
       [
         slider.value.usable
           ? undefined
+          : slider.value.precisionLimited
+          ? t.value(
+              'slider.precisionLimit',
+              'This range cannot be represented accurately by the slider'
+            )
           : t.value(
               'slider.noValidValues',
               'No selectable values in this range'
@@ -131,30 +98,63 @@ const controlRenderer = defineComponent({
         binding.control.value.errors,
       ].filter((message): message is string => !!message)
     );
-    const commit = (value: number) => {
-      const { enabled, readonly } = binding.control.value;
+    const commit = (value: number | undefined) => {
+      const { enabled, readonly, data } = binding.control.value;
       if (
         enabled &&
         !readonly &&
-        slider.value.accepts(value) &&
-        binding.control.value.data !== value
+        slider.value.usable &&
+        value !== undefined &&
+        value !== data
       ) {
         binding.onChange(value);
       }
     };
-    const numericRenderer = computed(() =>
-      binding.control.value.schema.type === 'integer'
-        ? IntegerControlRenderer
-        : NumberControlRenderer
-    );
+    const commitPosition = (value: number) => {
+      if (!slider.value.singleValue) commit(slider.value.normalize(value));
+    };
+    const commitEnd = (value: number) => {
+      const { singleValue, missing, invalid, position, normalize } =
+        slider.value;
+      if (singleValue) commit(position);
+      else if ((missing || invalid) && value === position) commit(position);
+    };
+    const sliderKey = (event: KeyboardEvent) =>
+      event.target instanceof Element &&
+      event.target.getAttribute('role') === 'slider' &&
+      !binding.vuetifyProps('v-slider').noKeyboard &&
+      [
+        'ArrowLeft',
+        'ArrowRight',
+        'ArrowDown',
+        'ArrowUp',
+        'Home',
+        'End',
+        'PageUp',
+        'PageDown',
+      ].includes(event.key);
+    const commitSingleKey = (event: KeyboardEvent) => {
+      if (slider.value.singleValue && sliderKey(event)) {
+        event.preventDefault();
+        commit(slider.value.position);
+      }
+    };
+    const confirmKey = (event: KeyboardEvent) => {
+      const { missing, invalid, singleValue, position } = slider.value;
+      // Keyup runs after the native keydown can update the model. If the
+      // field is still provisional the thumb did not commit a new position.
+      if (!singleValue && (missing || invalid) && sliderKey(event))
+        commit(position);
+    };
     return {
       ...binding,
       slider,
       sliderErrors,
       valueStatus,
-      commit,
-      singleValueLabel,
-      numericRenderer,
+      commitPosition,
+      commitEnd,
+      commitSingleKey,
+      confirmKey,
     };
   },
 });
