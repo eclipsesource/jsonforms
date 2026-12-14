@@ -69,7 +69,7 @@ const controlRenderer = defineComponent({
   setup(props: RendererProps<ControlElement>) {
     const input = useJsonFormsAnyOfControl(props);
     const control = input.control.value;
-    const selectedIndex = ref(control.indexOfFittingSchema || 0);
+    const selectedIndex = ref(control.indexOfFittingSchema);
 
     return {
       ...useVuetifyControl(input),

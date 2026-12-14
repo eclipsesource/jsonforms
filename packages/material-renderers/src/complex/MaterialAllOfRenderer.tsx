@@ -31,7 +31,7 @@ import {
   JsonSchema,
   RankedTester,
   rankWith,
-  StatePropsOfCombinator,
+  StatePropsOfAllOf,
 } from '@jsonforms/core';
 import { JsonFormsDispatch, withJsonFormsAllOfProps } from '@jsonforms/react';
 
@@ -44,7 +44,7 @@ export const MaterialAllOfRenderer = ({
   path,
   uischemas,
   uischema,
-}: StatePropsOfCombinator) => {
+}: StatePropsOfAllOf) => {
   const delegateUISchema = findMatchingUISchema(uischemas)(
     schema,
     uischema.scope,

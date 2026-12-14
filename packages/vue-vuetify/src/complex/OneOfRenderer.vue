@@ -33,7 +33,7 @@
       @blur="handleBlur"
     ></v-select>
     <dispatch-renderer
-      v-if="selectedIndex !== undefined && selectedIndex !== null"
+      v-if="selectedIndex !== null && oneOfRenderInfos[selectedIndex]"
       :schema="oneOfRenderInfos[selectedIndex].schema"
       :uischema="oneOfRenderInfos[selectedIndex].uischema"
       :path="control.path"
@@ -130,13 +130,9 @@ const controlRenderer = defineComponent({
     const input = useJsonFormsOneOfControl(props);
     const control = input.control.value;
 
-    const selectedIndex = ref(
-      control.indexOfFittingSchema != null &&
-        control.indexOfFittingSchema != undefined // use the fitting schema if found
-        ? control.indexOfFittingSchema
-        : input.control.value.data !== undefined
-          ? 0 // uses the first schema and report errors if not empty
-          : null,
+    // nothing is selected as long as there is no data
+    const selectedIndex = ref<number | null>(
+      control.data !== undefined ? control.indexOfFittingSchema : null,
     );
 
     const newSelectedIndex = ref<number | null>(null);
