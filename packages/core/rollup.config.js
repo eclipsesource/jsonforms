@@ -31,13 +31,7 @@ export default [
       sourcemap: true,
     },
     plugins: [
-      typescript({
-        tsconfigOverride: {
-          compilerOptions: {
-            target: 'ES5',
-          },
-        },
-      }),
+      typescript(),
       cleanup({ extensions: ['js', 'ts', 'jsx', 'tsx'] }),
     ],
   },
