@@ -1,5 +1,19 @@
 # Migration guide
 
+## Migration to JSON Forms 4.0
+
+### Bundles now target ES2023
+
+The ESM bundles of `@jsonforms/core`, `@jsonforms/react`, `@jsonforms/material-renderers`, `@jsonforms/vanilla-renderers` and `@jsonforms/examples`, the ESM and CJS bundles of `@jsonforms/vue` and `@jsonforms/vue-vanilla`, as well as the ESM, CJS and UMD bundles of `@jsonforms/vue-vuetify` now target ES2023.
+Previously, they targeted ES2021, or ES2020 in case of `@jsonforms/vue-vuetify`.
+They may use syntax and built-in APIs up to ES2023, for example native class fields, `Array.prototype.at`, `Object.hasOwn` and `Array.prototype.findLast`.
+
+Modern browsers and bundlers support this out of the box.
+If your application has to support environments without ES2023 support, configure your bundler to transpile and polyfill these packages from `node_modules`.
+
+Tools that parse the JSON Forms bundles need to understand ES2023 as well.
+For example, if you use `eslint-plugin-import`, set `parserOptions.ecmaVersion` of your ESLint config to at least `2022`; otherwise ESLint fails to parse the native class fields.
+
 ## Migration to JSON Forms 3.9
 
 ### Angular Material detail renderers no longer modify the given UI schema

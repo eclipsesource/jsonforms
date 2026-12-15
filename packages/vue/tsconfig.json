@@ -1,6 +1,6 @@
 {
   "compilerOptions": {
-    "target": "ES2021",
+    "target": "ES2023",
     "module": "ES2020",
     "skipLibCheck": true,
     "strict": true,
@@ -14,7 +14,7 @@
     "sourceMap": true,
     "outDir": "./lib",
     "types": ["node", "vue", "jest"],
-    "lib": ["ES2021", "dom", "dom.iterable", "scripthost"]
+    "lib": ["ES2023", "dom", "dom.iterable", "scripthost"]
   },
   "exclude": ["node_modules", "lib"]
 }
