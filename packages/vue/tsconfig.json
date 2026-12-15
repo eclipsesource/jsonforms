@@ -1,7 +1,7 @@
 {
   "compilerOptions": {
     "target": "ES2023",
-    "module": "ES2020",
+    "module": "ES2022",
     "skipLibCheck": true,
     "strict": true,
     "declaration": true,
