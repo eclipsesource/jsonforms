@@ -34,7 +34,7 @@
     </control-wrapper>
 
     <dispatch-renderer
-      v-if="selectedIndex !== undefined && selectedIndex !== null"
+      v-if="indexedOneOfRenderInfos[selectedIndex]"
       :schema="indexedOneOfRenderInfos[selectedIndex].schema"
       :uischema="indexedOneOfRenderInfos[selectedIndex].uischema"
       :path="control.path"
@@ -167,7 +167,8 @@ const controlRenderer = defineComponent({
         });
       } else {
         nextTick(() => {
-          this.selectedIndex = this.selectIndex;
+          this.newSelectedIndex = this.selectIndex;
+          this.newSelection();
         });
       }
     },

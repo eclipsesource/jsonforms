@@ -155,4 +155,9 @@ export interface JsonSchema4 {
 
   format?: string;
   const?: any;
+  /**
+   * JSON Forms specific keyword: The property identifying which `oneOf` or `anyOf`
+   * subschema fits a data object, used by the combinator renderers to select the initial subschema.
+   */
+  'x-jsf-type-property'?: string;
 }

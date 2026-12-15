@@ -28,6 +28,7 @@ import Enzyme, { mount } from 'enzyme';
 import { act } from 'react-dom/test-utils';
 import Adapter from '@wojtekmaj/enzyme-adapter-react-17';
 import {
+  AllOfRendererProps,
   CellProps,
   ControlProps,
   DispatchPropsOfMultiEnumControl,
@@ -40,6 +41,7 @@ import {
 
 import { JsonForms } from '../src/JsonForms';
 import {
+  withJsonFormsAllOfProps,
   withJsonFormsDetailProps,
   withJsonFormsEnumCellProps,
   withJsonFormsEnumProps,
@@ -449,4 +451,72 @@ test('withJsonFormsDetailProps - should update uischemas after change', () => {
   wrapper.update();
   const mockUISchemasProps = wrapper.find(MockUISchemas).props();
   expect(mockUISchemasProps.uischemas).toEqual(newUischemas);
+});
+
+const allOfSchema = {
+  type: 'object',
+  properties: {
+    foo: {
+      allOf: [{ type: 'string' }, { minLength: 2 }],
+    },
+  },
+};
+
+const allOfUISchema = {
+  type: 'Control',
+  scope: '#/properties/foo',
+};
+
+test('withJsonFormsAllOfProps - should supply allOf props without indexOfFittingSchema', () => {
+  const MockAllOf = (_: AllOfRendererProps) => {
+    return <></>;
+  };
+
+  const renderers = [
+    {
+      tester: rankWith(1, () => true),
+      renderer: withJsonFormsAllOfProps(MockAllOf),
+    },
+  ];
+
+  const wrapper = mount(
+    <JsonForms
+      data={{ foo: 'bar' }}
+      schema={allOfSchema}
+      uischema={allOfUISchema}
+      renderers={renderers}
+    />
+  );
+  const props = wrapper.find(MockAllOf).props();
+  expect(props.path).toBe('foo');
+  expect(props.data).toBe('bar');
+  expect(props.schema).toEqual(allOfSchema.properties.foo);
+  expect(props.rootSchema).toEqual(allOfSchema);
+  expect(props).not.toHaveProperty('indexOfFittingSchema');
+});
+
+test('withJsonFormsAllOfProps - should infer the props of inline components', () => {
+  // This test fails to compile if the props of the inline component can not be inferred
+  const MockAllOfRenderer = withJsonFormsAllOfProps((props) => (
+    <div className='allOf'>
+      {props.path}: {props.schema.allOf.length}
+    </div>
+  ));
+
+  const renderers = [
+    {
+      tester: rankWith(1, () => true),
+      renderer: MockAllOfRenderer,
+    },
+  ];
+
+  const wrapper = mount(
+    <JsonForms
+      data={{ foo: 'bar' }}
+      schema={allOfSchema}
+      uischema={allOfUISchema}
+      renderers={renderers}
+    />
+  );
+  expect(wrapper.find('.allOf').text()).toBe('foo: 2');
 });

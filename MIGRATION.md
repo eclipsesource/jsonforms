@@ -1,5 +1,170 @@
 # Migration guide
 
+## Migration to JSON Forms 4.0
+
+### Combinator renderers select the initial subschema without AJV
+
+The `oneOf` and `anyOf` renderers no longer use AJV to select the subschema fitting the data (see [#2371](https://github.com/eclipsesource/jsonforms/issues/2371)).
+Previously, they selected the first subschema the data was valid against, regarding only the `required`, `additionalProperties`, `type`, `enum` and `const` keywords.
+Now, a simple heuristic selects the subschema:
+
+1. If the data is an object, the first subschema whose _type property_ has a `const` equal to the data's value (or an `enum` containing it) is selected.
+   The type property is `type` by default and can be configured via the custom `x-jsf-type-property` keyword next to `oneOf`/`anyOf`.
+   It must be defined in the `properties` of the subschema (or of the schema it references via `$ref`) or of one of its direct `allOf` subschemas.
+2. Otherwise, the first subschema whose type fits the data is selected, e.g. a `number` subschema for the data `5`.
+   Without `type`, the type of a subschema is derived from its keywords, e.g. `properties`, `items`, `const` or `enum`.
+   A subschema with a `const` or an `enum` only fits if the data is one of its values.
+   Subschemas whose type property has a `const` or an `enum` not containing the data's value are skipped, so a catch-all subschema without `const` is selected for unknown values.
+3. Otherwise, if there is data, the first subschema whose type can't be determined, e.g. `{}`, is selected.
+4. Otherwise, the first subschema skipped in step 2 because of its type property is selected.
+5. Otherwise, the first subschema is selected.
+
+#### Users of the JSON Forms renderers
+
+Subschemas with different types, e.g. `string` and `number`, are still told apart.
+Subschemas of the same type that only validation can tell apart, e.g. objects with different `required` properties or with `additionalProperties: false`, are not: the first of them is selected.
+
+For object subschemas, add a type property with a `const` and a `default` to each subschema.
+When the user switches to another subschema, the `oneOf` renderers write the default value of the new subschema.
+It contains the type property, so the subschema is selected again when the renderer is recreated, e.g. when a collapsed array item is expanded.
+
+```ts
+const schema = {
+  type: 'object',
+  properties: {
+    addressOrUser: {
+      oneOf: [
+        {
+          title: 'Address',
+          type: 'object',
+          properties: {
+            type: { const: 'address', default: 'address' },
+            street: { type: 'string' },
+          },
+        },
+        {
+          title: 'User',
+          type: 'object',
+          properties: {
+            type: { const: 'user', default: 'user' },
+            name: { type: 'string' },
+          },
+        },
+      ],
+    },
+  },
+};
+
+// Selects the 'User' subschema
+const data = { addressOrUser: { type: 'user', name: 'Peter' } };
+```
+
+If your subschemas already have an identifying property, configure it via `x-jsf-type-property`:
+
+```ts
+const payment = {
+  'x-jsf-type-property': 'method',
+  oneOf: [
+    {
+      properties: {
+        method: { const: 'card', default: 'card' },
+        card: { type: 'string' },
+      },
+    },
+    {
+      properties: {
+        method: { const: 'transfer', default: 'transfer' },
+        iban: { type: 'string' },
+      },
+    },
+  ],
+};
+```
+
+AJV's strict mode, which is the AJV default, rejects the unknown `x-jsf-type-property` keyword.
+If you hand a strict AJV instance to JSON Forms, register it via `ajv.addKeyword('x-jsf-type-property')`.
+The AJV instances created via `createAjv` are not strict.
+
+A type property defined only via `const` and `default` is not part of generated UI schemas.
+Add a `type`, e.g. `{ type: 'string', const: 'user', default: 'user' }`, to show a control for it.
+
+The `anyOf` renderers keep the data when the user switches between object subschemas, so the type property is not updated.
+If the selected `anyOf` subschema must be restored, keep the type property up to date in your application.
+
+The Vue Vanilla `oneOf` renderer now always shows a subschema: the first one if there is no data or the data fits no subschema.
+Previously, it showed none if the data fit no subschema, and without data it showed a subschema only if AJV regarded `undefined` as valid for it.
+Selecting a subschema without data now writes the default value of the subschema, like the other `oneOf` renderers do.
+Previously, only the shown subschema changed.
+
+Without data, the Vue Vuetify `oneOf` select renderer now shows no subschema.
+Previously, it showed a subschema without data if AJV regarded `undefined` as valid for it.
+
+#### Customizing the subschema selection
+
+Customize the selection globally via the `Combinators` object of `@jsonforms/core`, before your forms are rendered:
+
+- `Combinators.defaultTypeProperties`: the type properties checked in order if no `x-jsf-type-property` is given (default `['type']`).
+- `Combinators.getIndexOfFittingSchema`: returns the index of the subschema fitting the data, or `-1` if none fits.
+  The first subschema is selected for `-1` and any other invalid index.
+  It defaults to `getCombinatorIndexOfFittingSchema`, which implements the heuristic above.
+
+To restore the AJV based selection, replace `Combinators.getIndexOfFittingSchema`.
+It does not receive the AJV instance of the form, so create your own via `createAjv` or use the custom one you hand to JSON Forms.
+
+```ts
+import { Combinators, createAjv, Resolve } from '@jsonforms/core';
+
+// configured like the AJV instance JSON Forms creates by default
+const ajv = createAjv();
+
+const structuralKeywords = [
+  'required',
+  'additionalProperties',
+  'type',
+  'enum',
+  'const',
+];
+
+Combinators.getIndexOfFittingSchema = ({
+  data,
+  keyword,
+  schema,
+  rootSchema,
+}) => {
+  const subSchemas = schema[keyword] ?? [];
+  for (let i = 0; i < subSchemas.length; i++) {
+    try {
+      let subSchema = subSchemas[i];
+      if (subSchema.$ref) {
+        subSchema = Resolve.schema(rootSchema, subSchema.$ref, rootSchema);
+      }
+      const validate = ajv.compile(subSchema);
+      validate(data);
+      if (
+        !validate.errors?.some((error) =>
+          structuralKeywords.includes(error.keyword)
+        )
+      ) {
+        return i;
+      }
+    } catch {
+      // the subschema is not self-contained and can't be compiled
+    }
+  }
+  return -1;
+};
+```
+
+#### Custom renderers
+
+- `indexOfFittingSchema` of `mapStateToOneOfProps`, `mapStateToAnyOfProps` and `mapStateToCombinatorRendererProps` is now always a number: `0` if no subschema fits, instead of `undefined`.
+  It is `0` for a combinator without subschemas as well, so check that the subschema exists before accessing it.
+  To detect missing data, check `data` (like the Vue Vuetify `oneOf` select renderer) or call `Combinators.getIndexOfFittingSchema` yourself.
+- The props of `allOf` renderers no longer contain an `indexOfFittingSchema`, as all subschemas of an `allOf` apply at the same time.
+  `mapStateToAllOfProps` and the React `ctxToAllOfProps` return the new `StatePropsOfAllOf`, and the React `withJsonFormsAllOfProps` expects a component with the new `AllOfRendererProps`.
+  Replace `StatePropsOfCombinator` and `CombinatorRendererProps` with them in your custom `allOf` renderers.
+  The `control` of the Vue `useJsonFormsAllOfControl` composition no longer contains an `indexOfFittingSchema` either.
+
 ## Migration to JSON Forms 3.9
 
 ### Angular Material detail renderers no longer modify the given UI schema
