@@ -19,6 +19,7 @@ export default defineConfig({
     }),
   ],
   build: {
+    target: 'es2023',
     outDir: 'lib',
     lib: {
       // tell the build process to treat this project as library

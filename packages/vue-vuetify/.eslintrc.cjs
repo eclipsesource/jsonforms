@@ -15,7 +15,7 @@ module.exports = {
     'plugin:vue-scoped-css/vue3-recommended',
   ],
   parserOptions: {
-    ecmaVersion: 2020,
+    ecmaVersion: 2023,
   },
   rules: {
     'no-console': 'warn',
