@@ -4,6 +4,7 @@ module.exports = {
   root: true,
   parser: 'vue-eslint-parser',
   parserOptions: {
+    ecmaVersion: 2023,
     ecmaFeatures: {
       jsx: true,
     },
