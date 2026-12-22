@@ -52,7 +52,11 @@ import { createDetailUiSchemaResolver } from '../util/detail-uischema';
 @Component({
   selector: 'ObjectRenderer',
   template: `
-    <mat-card class="object-layout" appearance="outlined">
+    <mat-card
+      class="object-layout"
+      appearance="outlined"
+      [ngStyle]="{ display: hidden ? 'none' : '' }"
+    >
       <jsonforms-outlet
         *ngIf="renderProps"
         [renderProps]="renderProps"

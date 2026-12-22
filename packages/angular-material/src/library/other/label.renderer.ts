@@ -23,6 +23,7 @@
   THE SOFTWARE.
 */
 import { Component, inject, OnInit } from '@angular/core';
+import { CommonModule } from '@angular/common';
 import {
   JsonFormsAngularService,
   JsonFormsBaseRenderer,
@@ -39,7 +40,15 @@ import {
 
 @Component({
   selector: 'LabelRenderer',
-  template: ` <label class="mat-headline-6"> {{ label }} </label> `,
+  imports: [CommonModule],
+  template: `
+    <label
+      class="mat-headline-6"
+      [ngStyle]="{ display: visible ? '' : 'none' }"
+    >
+      {{ label }}
+    </label>
+  `,
   styles: [
     `
       :host {

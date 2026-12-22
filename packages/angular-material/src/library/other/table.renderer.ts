@@ -77,7 +77,7 @@ export class GetProps implements PipeTransform {
 @Component({
   selector: 'TableRenderer',
   template: `
-    <div class="table-container">
+    <div class="table-container" [ngStyle]="{ display: hidden ? 'none' : '' }">
       <table
         mat-table
         [dataSource]="data"
