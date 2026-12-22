@@ -136,7 +136,11 @@ export const mapStateToCellProps = (
   ) {
     enabled = false;
   } else if (typeof ownProps.enabled === 'boolean') {
-    enabled = ownProps.enabled;
+    // The parent's enablement does not override a readOnly cell schema
+    enabled =
+      ownProps.enabled &&
+      (config?.separateReadonlyFromDisabled ||
+        (schema as JsonSchema & { readOnly?: boolean })?.readOnly !== true);
   } else {
     enabled = isInherentlyEnabled(
       state,
