@@ -31,8 +31,9 @@ import { materialRenderers } from '../../src';
 
 import Enzyme, { mount, ReactWrapper } from 'enzyme';
 import Adapter from '@wojtekmaj/enzyme-adapter-react-17';
+import { act } from 'react-dom/test-utils';
 import { JsonFormsStateProvider } from '@jsonforms/react';
-import { initCore, TestEmitter } from './util';
+import { initCore, pasteIntoPicker, TestEmitter } from './util';
 
 Enzyme.configure({ adapter: new Adapter() });
 
@@ -130,8 +131,17 @@ describe('Material time control tester', () => {
 
 describe('Material time control', () => {
   let wrapper: ReactWrapper;
+  let container: HTMLDivElement;
 
-  afterEach(() => wrapper.unmount());
+  beforeEach(() => {
+    container = document.createElement('div');
+    document.body.appendChild(container);
+  });
+
+  afterEach(() => {
+    wrapper.unmount();
+    container.remove();
+  });
 
   it('should autofocus via option', () => {
     const control: ControlElement = {
@@ -147,10 +157,10 @@ describe('Material time control', () => {
         initState={{ renderers: materialRenderers, core }}
       >
         <MaterialTimeControl schema={schema} uischema={control} />
-      </JsonFormsStateProvider>
+      </JsonFormsStateProvider>,
+      { attachTo: container }
     );
-    const input = wrapper.find('input').first();
-    expect(input.props().autoFocus).toBe(true);
+    expect(document.activeElement.getAttribute('role')).toBe('spinbutton');
   });
 
   it('should not autofocus via option', () => {
@@ -167,10 +177,10 @@ describe('Material time control', () => {
         initState={{ renderers: materialRenderers, core }}
       >
         <MaterialTimeControl schema={schema} uischema={control} />
-      </JsonFormsStateProvider>
+      </JsonFormsStateProvider>,
+      { attachTo: container }
     );
-    const input = wrapper.find('input').first();
-    expect(input.props().autoFocus).toBeFalsy();
+    expect(container.contains(document.activeElement)).toBe(false);
   });
 
   it('should not autofocus by default', () => {
@@ -184,10 +194,44 @@ describe('Material time control', () => {
         initState={{ renderers: materialRenderers, core }}
       >
         <MaterialTimeControl schema={schema} uischema={control} />
-      </JsonFormsStateProvider>
+      </JsonFormsStateProvider>,
+      { attachTo: container }
     );
-    const input = wrapper.find('input').first();
-    expect(input.props().autoFocus).toBeFalsy();
+    expect(container.contains(document.activeElement)).toBe(false);
+  });
+
+  it('should show description only while focused', () => {
+    const control: ControlElement = {
+      type: 'Control',
+      scope: '#/properties/foo',
+      options: {
+        showUnfocusedDescription: false,
+      },
+    };
+    const describedSchema = {
+      type: 'object',
+      properties: {
+        foo: { ...schema.properties.foo, description: 'Foo description' },
+      },
+    };
+    const core = initCore(describedSchema, control, data);
+    wrapper = mount(
+      <JsonFormsStateProvider
+        initState={{ renderers: materialRenderers, core }}
+      >
+        <MaterialTimeControl schema={describedSchema} uischema={control} />
+      </JsonFormsStateProvider>,
+      { attachTo: container }
+    );
+    const section = wrapper
+      .find('span[role="spinbutton"]')
+      .first()
+      .getDOMNode() as HTMLElement;
+    expect(wrapper.text()).not.toContain('Foo description');
+    act(() => section.focus());
+    expect(wrapper.text()).toContain('Foo description');
+    act(() => section.blur());
+    expect(wrapper.text()).not.toContain('Foo description');
   });
 
   it('should render', () => {
@@ -222,10 +266,8 @@ describe('Material time control', () => {
         <MaterialTimeControl schema={schema} uischema={uischema} />
       </JsonFormsStateProvider>
     );
-    const input = wrapper.find('input').first();
-    (input.getDOMNode() as HTMLInputElement).value = '08:40';
-    input.simulate('blur', input);
-    expect(onChangeData.data.foo).toBe('08:40:00');
+    pasteIntoPicker(wrapper, '08:40');
+    expect(onChangeData.data.foo).toBe('08:40:05');
   });
 
   it('should update via action', () => {
@@ -419,8 +461,7 @@ describe('Material time control', () => {
     const input = wrapper.find('input').first();
     expect(input.props().value).toBe('02-13');
 
-    (input.getDOMNode() as HTMLInputElement).value = '12-01';
-    input.simulate('blur', input);
+    pasteIntoPicker(wrapper, '12-01');
     expect(onChangeData.data.foo).toBe('1//12 am');
   });
 });

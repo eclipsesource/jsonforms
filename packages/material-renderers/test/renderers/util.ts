@@ -33,6 +33,7 @@ import {
   UISchemaElement,
 } from '@jsonforms/core';
 import { JsonFormsReactProps, useJsonForms } from '@jsonforms/react';
+import { ReactWrapper } from 'enzyme';
 import React from 'react';
 
 export const initCore = (
@@ -62,3 +63,14 @@ export const createTesterContext = (
 export const testTranslator: Translator = createTranslator(
   (key) => 'translator.' + key
 );
+
+/** Replaces the whole value of a date, time or date-time picker's field like a user would by pasting. */
+export const pasteIntoPicker = (wrapper: ReactWrapper, value: string) => {
+  wrapper
+    .find('span[role="spinbutton"]')
+    .first()
+    .simulate('keydown', { key: 'a', keyCode: 65, ctrlKey: true });
+  wrapper
+    .find('div.MuiPickersSectionList-root')
+    .simulate('paste', { clipboardData: { getData: () => value } });
+};

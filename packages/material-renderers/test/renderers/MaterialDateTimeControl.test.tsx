@@ -36,8 +36,9 @@ import { materialRenderers } from '../../src';
 
 import Enzyme, { mount, ReactWrapper } from 'enzyme';
 import Adapter from '@wojtekmaj/enzyme-adapter-react-17';
+import { act } from 'react-dom/test-utils';
 import { JsonFormsStateProvider } from '@jsonforms/react';
-import { initCore, TestEmitter } from './util';
+import { initCore, pasteIntoPicker, TestEmitter } from './util';
 
 Enzyme.configure({ adapter: new Adapter() });
 
@@ -135,9 +136,16 @@ describe('Material date time control tester', () => {
 
 describe('Material date time control', () => {
   let wrapper: ReactWrapper;
+  let container: HTMLDivElement;
+
+  beforeEach(() => {
+    container = document.createElement('div');
+    document.body.appendChild(container);
+  });
 
   afterEach(() => {
     wrapper.unmount();
+    container.remove();
   });
 
   it('should autofocus via option', () => {
@@ -154,10 +162,10 @@ describe('Material date time control', () => {
         initState={{ renderers: materialRenderers, core }}
       >
         <MaterialDateTimeControl schema={schema} uischema={control} />
-      </JsonFormsStateProvider>
+      </JsonFormsStateProvider>,
+      { attachTo: container }
     );
-    const input = wrapper.find('input').first();
-    expect(input.props().autoFocus).toBeTruthy();
+    expect(document.activeElement.getAttribute('role')).toBe('spinbutton');
   });
 
   it('should not autofocus via option', () => {
@@ -174,10 +182,10 @@ describe('Material date time control', () => {
         initState={{ renderers: materialRenderers, core }}
       >
         <MaterialDateTimeControl schema={schema} uischema={uischema} />
-      </JsonFormsStateProvider>
+      </JsonFormsStateProvider>,
+      { attachTo: container }
     );
-    const input = wrapper.find('input').first();
-    expect(input.props().autoFocus).toBeFalsy();
+    expect(container.contains(document.activeElement)).toBe(false);
   });
 
   it('should not autofocus by default', () => {
@@ -191,10 +199,44 @@ describe('Material date time control', () => {
         initState={{ renderers: materialRenderers, core }}
       >
         <MaterialDateTimeControl schema={schema} uischema={control} />
-      </JsonFormsStateProvider>
+      </JsonFormsStateProvider>,
+      { attachTo: container }
     );
-    const input = wrapper.find('input').first();
-    expect(input.props().autoFocus).toBeFalsy();
+    expect(container.contains(document.activeElement)).toBe(false);
+  });
+
+  it('should show description only while focused', () => {
+    const control: ControlElement = {
+      type: 'Control',
+      scope: '#/properties/foo',
+      options: {
+        showUnfocusedDescription: false,
+      },
+    };
+    const describedSchema = {
+      type: 'object',
+      properties: {
+        foo: { ...schema.properties.foo, description: 'Foo description' },
+      },
+    };
+    const core = initCore(describedSchema, control, data);
+    wrapper = mount(
+      <JsonFormsStateProvider
+        initState={{ renderers: materialRenderers, core }}
+      >
+        <MaterialDateTimeControl schema={describedSchema} uischema={control} />
+      </JsonFormsStateProvider>,
+      { attachTo: container }
+    );
+    const section = wrapper
+      .find('span[role="spinbutton"]')
+      .first()
+      .getDOMNode() as HTMLElement;
+    expect(wrapper.text()).not.toContain('Foo description');
+    act(() => section.focus());
+    expect(wrapper.text()).toContain('Foo description');
+    act(() => section.blur());
+    expect(wrapper.text()).not.toContain('Foo description');
   });
 
   it('should render', () => {
@@ -229,9 +271,7 @@ describe('Material date time control', () => {
         <MaterialDateTimeControl schema={schema} uischema={uischema} />
       </JsonFormsStateProvider>
     );
-    const input = wrapper.find('input').first();
-    (input.getDOMNode() as HTMLInputElement).value = '1961-12-12 20:15';
-    input.simulate('blur', input);
+    pasteIntoPicker(wrapper, '1961-12-12 20:15');
     expect(onChangeData.data.foo).toBe(
       dayjs('1961-12-12 20:15').format(defaultDateTimeFormat)
     );
@@ -434,8 +474,7 @@ describe('Material date time control', () => {
     const input = wrapper.find('input').first();
     expect(input.props().value).toBe('23-04-80 01:37:pm');
 
-    (input.getDOMNode() as HTMLInputElement).value = '10-12-05 11:22:am';
-    input.simulate('blur', input);
+    pasteIntoPicker(wrapper, '10-12-05 11:22:am');
     expect(onChangeData.data.foo).toBe('2005/12/10 11:22 am');
   });
 });

@@ -19,6 +19,10 @@ export const createOnChangeHandler =
     }
   };
 
+/**
+ * @deprecated The date and time pickers no longer render an input that the user can blur.
+ * Use the picker's `onChange` and `onAccept` callbacks instead.
+ */
 export const createOnBlurHandler =
   (
     path: string,
