@@ -22,7 +22,7 @@
   OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
   THE SOFTWARE.
 */
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import merge from 'lodash/merge';
 import {
   ControlProps,
@@ -38,7 +38,6 @@ import { TimePicker } from '@mui/x-date-pickers/TimePicker';
 import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
 import { AdapterDayjs } from '@mui/x-date-pickers/AdapterDayjs';
 import {
-  createOnBlurHandler,
   createOnChangeHandler,
   getData,
   useFocus,
@@ -65,7 +64,6 @@ export const MaterialTimeControl = (props: ControlProps) => {
   const appliedUiSchemaOptions = merge({}, config, uischema.options);
   const isValid = errors.length === 0;
 
-  const [key, setKey] = useState<number>(0);
   const [open, setOpen] = useState<boolean>(false);
 
   const showDescription = !isDescriptionHidden(
@@ -88,24 +86,9 @@ export const MaterialTimeControl = (props: ControlProps) => {
     : null;
   const secondFormHelperText = showDescription && !isValid ? errors : null;
 
-  const updateChild = useCallback(() => setKey((key) => key + 1), []);
-
   const onChange = useMemo(
     () => createOnChangeHandler(path, handleChange, saveFormat),
     [path, handleChange, saveFormat]
-  );
-
-  const onBlurHandler = useMemo(
-    () =>
-      createOnBlurHandler(
-        path,
-        handleChange,
-        format,
-        saveFormat,
-        updateChild,
-        onBlur
-      ),
-    [path, handleChange, format, saveFormat, updateChild]
   );
   const value = getData(data, saveFormat);
 
@@ -118,7 +101,6 @@ export const MaterialTimeControl = (props: ControlProps) => {
         open={open}
         onOpen={() => setOpen(true)}
         onClose={() => setOpen(false)}
-        key={key}
         label={label}
         value={value}
         onAccept={onChange}
@@ -127,6 +109,7 @@ export const MaterialTimeControl = (props: ControlProps) => {
         ampm={!!appliedUiSchemaOptions.ampm}
         views={views}
         closeOnSelect={closeOnSelect}
+        autoFocus={appliedUiSchemaOptions.focus}
         disabled={!enabled}
         slotProps={{
           actionBar: ({ pickerVariant }) => ({
@@ -139,13 +122,10 @@ export const MaterialTimeControl = (props: ControlProps) => {
             error: !isValid,
             fullWidth: !appliedUiSchemaOptions.trim,
             variant: inputVariant,
+            onFocus: onFocus,
+            onBlur: onBlur,
             slotProps: {
-              htmlInput: {
-                autoFocus: appliedUiSchemaOptions.focus,
-                type: 'text',
-                onBlur: onBlurHandler,
-                onFocus: onFocus,
-              },
+              htmlInput: { type: 'text' },
               inputLabel: data ? { shrink: true } : undefined,
             },
           },
