@@ -25,6 +25,7 @@
 import test from 'ava';
 
 import { generateJsonSchema } from '../../src/generators/schema';
+import { createAjv } from '../../src/util/validator';
 
 test('default schema generation root primitive types', (t) => {
   t.deepEqual(generateJsonSchema(undefined), {});
@@ -56,6 +57,29 @@ test('default schema generation root array types', (t) => {
       type: 'integer',
     },
   });
+});
+
+test('generated array schemas accept samples with overlapping item types', (t) => {
+  const samples = [
+    [1, 1.5],
+    [{ name: 'a' }, { name: 'b', extra: 1 }],
+    [[], [1], [1, 'mixed']],
+  ];
+  const ajv = createAjv();
+
+  for (const sample of samples) {
+    const validate = ajv.compile(generateJsonSchema(sample));
+    t.true(validate(sample), JSON.stringify(validate.errors));
+  }
+});
+
+test('generated object schemas preserve a literal __proto__ property', (t) => {
+  const sample = JSON.parse('{"__proto__":"literal","name":"a"}');
+  const schema = generateJsonSchema(sample);
+
+  t.true(Object.prototype.hasOwnProperty.call(schema.properties, '__proto__'));
+  t.deepEqual(schema.properties?.['__proto__'], { type: 'string' });
+  t.deepEqual(schema.required, ['__proto__', 'name']);
 });
 
 test('default schema generation basic types', (t) => {
@@ -145,7 +169,7 @@ test('default schema generation array types', (t) => {
 test.failing('default schema generation tuple array types', (t) => {
   const instance: any = { tupleArray: [3.14, 'PI'] };
   const schema = generateJsonSchema(instance);
-  // FIXME: This assumption is the correct one, but we create a oneOf in this case
+  // FIXME: This assumption is the correct one, but we infer a union for all items
   t.deepEqual(schema, {
     type: 'object',
     properties: {
