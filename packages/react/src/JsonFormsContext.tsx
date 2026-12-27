@@ -25,6 +25,7 @@
 
 import {
   Actions,
+  AllOfRendererProps,
   ArrayControlProps,
   ArrayLayoutProps,
   CellProps,
@@ -45,6 +46,7 @@ import {
   OwnPropsOfJsonFormsRenderer,
   OwnPropsOfLayout,
   OwnPropsOfMasterListItem,
+  StatePropsOfAllOf,
   StatePropsOfControlWithDetail,
   StatePropsOfMasterItem,
   configReducer,
@@ -370,7 +372,7 @@ export const ctxToControlWithDetailProps = (
 export const ctxToAllOfProps = (
   ctx: JsonFormsStateContext,
   ownProps: OwnPropsOfControl
-) => {
+): StatePropsOfAllOf => {
   const props = mapStateToAllOfProps({ jsonforms: { ...ctx } }, ownProps);
   return {
     ...props,
@@ -566,12 +568,12 @@ const withContextToAnyOfProps = (
   };
 
 const withContextToAllOfProps = (
-  Component: ComponentType<CombinatorRendererProps>
+  Component: ComponentType<AllOfRendererProps>
 ): ComponentType<OwnPropsOfControl> =>
   function WithContextToAllOfProps({
     ctx,
     props,
-  }: JsonFormsStateContext & CombinatorRendererProps) {
+  }: JsonFormsStateContext & AllOfRendererProps) {
     const allOfProps = ctxToAllOfProps(ctx, props);
     const dispatchProps = ctxDispatchToControlProps(ctx.dispatch);
     return <Component {...props} {...allOfProps} {...dispatchProps} />;
@@ -769,7 +771,7 @@ export const withJsonFormsAnyOfProps = (
   );
 
 export const withJsonFormsAllOfProps = (
-  Component: ComponentType<CombinatorRendererProps>,
+  Component: ComponentType<AllOfRendererProps>,
   memoize = true
 ): ComponentType<OwnPropsOfControl> =>
   withJsonFormsContext(

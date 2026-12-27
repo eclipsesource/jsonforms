@@ -35,6 +35,7 @@ export const schema = {
       title: 'File',
       type: 'object',
       properties: {
+        type: { const: 'file', default: 'file' },
         name: { type: 'string' },
       },
     },
@@ -42,6 +43,7 @@ export const schema = {
       type: 'object',
       title: 'Folder',
       properties: {
+        type: { const: 'folder', default: 'folder' },
         name: { type: 'string' },
         children: {
           type: 'array',

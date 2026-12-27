@@ -47,12 +47,15 @@ import {
   UISchemaElement,
 } from '../../src/models';
 import {
+  CombinatorIndexOfFittingSchemaContext,
+  Combinators,
   OwnPropsOfControl,
   computeLabel,
   createDefaultValue,
   mapDispatchToArrayControlProps,
   mapDispatchToControlProps,
   mapDispatchToMultiEnumProps,
+  mapStateToAllOfProps,
   mapStateToAnyOfProps,
   mapStateToArrayControlProps,
   mapStateToArrayLayoutProps,
@@ -1210,7 +1213,7 @@ test('mapStateToLayoutProps - hidden via state with path from ownProps ', (t) =>
   t.false(props.visible);
 });
 
-test("mapStateToOneOfProps - indexOfFittingSchema should not select schema if enum doesn't match", (t) => {
+test('mapStateToOneOfProps - indexOfFittingSchema should select schema via enum of x-jsf-type-property', (t) => {
   const uischema: ControlElement = {
     type: 'Control',
     scope: '#/properties/method',
@@ -1228,6 +1231,7 @@ test("mapStateToOneOfProps - indexOfFittingSchema should not select schema if en
           type: 'object',
           properties: {
             method: {
+              'x-jsf-type-property': 'method',
               oneOf: [
                 {
                   title: 'Injection',
@@ -1777,6 +1781,187 @@ test('mapStateToAnyOfProps - const constraint in anyOf schema should return corr
   const props = mapStateToAnyOfProps(state, ownProps);
   t.is(props.indexOfFittingSchema, 2);
 });
+
+const oneOfStringOrNumberSchema: JsonSchema7 = {
+  type: 'object',
+  properties: {
+    value: {
+      oneOf: [{ type: 'string' }, { type: 'number' }],
+    },
+  },
+};
+
+const oneOfStringOrNumberUISchema: ControlElement = {
+  type: 'Control',
+  scope: '#/properties/value',
+};
+
+const createOneOfStringOrNumberState = (
+  data: any,
+  withAjv = true
+): JsonFormsState => ({
+  jsonforms: {
+    core: {
+      ajv: withAjv ? createAjv() : undefined,
+      schema: oneOfStringOrNumberSchema,
+      data,
+      uischema: oneOfStringOrNumberUISchema,
+      errors: [] as ErrorObject[],
+    },
+  },
+});
+
+test('mapStateToOneOfProps - selects primitive subschema by the type of the data', (t) => {
+  const props = mapStateToOneOfProps(
+    createOneOfStringOrNumberState({ value: 5 }),
+    { uischema: oneOfStringOrNumberUISchema }
+  );
+  t.is(props.indexOfFittingSchema, 1);
+});
+
+test('mapStateToOneOfProps - falls back to the first subschema if no subschema fits', (t) => {
+  const props = mapStateToOneOfProps(
+    createOneOfStringOrNumberState({ value: { foo: 'bar' } }),
+    { uischema: oneOfStringOrNumberUISchema }
+  );
+  t.is(props.indexOfFittingSchema, 0);
+
+  const propsWithoutData = mapStateToOneOfProps(
+    createOneOfStringOrNumberState({}),
+    { uischema: oneOfStringOrNumberUISchema }
+  );
+  t.is(propsWithoutData.indexOfFittingSchema, 0);
+});
+
+test('mapStateToOneOfProps - does not require an AJV instance', (t) => {
+  const props = mapStateToOneOfProps(
+    createOneOfStringOrNumberState({ value: 5 }, false),
+    { uischema: oneOfStringOrNumberUISchema }
+  );
+  t.is(props.indexOfFittingSchema, 1);
+});
+
+test('mapStateToOneOfProps - falls back to the first subschema for an empty oneOf', (t) => {
+  const schema: JsonSchema7 = {
+    type: 'object',
+    properties: { value: { oneOf: [] } },
+  };
+  const state: JsonFormsState = {
+    jsonforms: {
+      core: {
+        ajv: createAjv(),
+        schema,
+        data: { value: 'foo' },
+        uischema: oneOfStringOrNumberUISchema,
+        errors: [] as ErrorObject[],
+      },
+    },
+  };
+  const props = mapStateToOneOfProps(state, {
+    uischema: oneOfStringOrNumberUISchema,
+  });
+  t.is(props.indexOfFittingSchema, 0);
+});
+
+test.serial(
+  'mapStateToOneOfProps - falls back to the first subschema for an invalid index',
+  (t) => {
+    const getIndexOfFittingSchema = Combinators.getIndexOfFittingSchema;
+    try {
+      for (const invalidIndex of [2, -2, 0.5, NaN, null, undefined]) {
+        Combinators.getIndexOfFittingSchema = () => invalidIndex;
+        const props = mapStateToOneOfProps(
+          createOneOfStringOrNumberState({ value: 5 }),
+          { uischema: oneOfStringOrNumberUISchema }
+        );
+        t.is(props.indexOfFittingSchema, 0, `invalid index ${invalidIndex}`);
+      }
+    } finally {
+      Combinators.getIndexOfFittingSchema = getIndexOfFittingSchema;
+    }
+  }
+);
+
+test.serial(
+  'mapStateToOneOfProps - uses customized Combinators.getIndexOfFittingSchema',
+  (t) => {
+    const getIndexOfFittingSchema = Combinators.getIndexOfFittingSchema;
+    let context: CombinatorIndexOfFittingSchemaContext;
+    try {
+      Combinators.getIndexOfFittingSchema = (ctx) => {
+        context = ctx;
+        return 1;
+      };
+      const state = createOneOfStringOrNumberState({ value: 'foo' });
+      const props = mapStateToOneOfProps(state, {
+        uischema: oneOfStringOrNumberUISchema,
+      });
+      t.is(props.indexOfFittingSchema, 1);
+      t.is(context.data, 'foo');
+      t.is(context.keyword, 'oneOf');
+      t.is(context.schema, oneOfStringOrNumberSchema.properties.value);
+      t.is(context.rootSchema, oneOfStringOrNumberSchema);
+      t.deepEqual(Object.keys(context).sort(), [
+        'data',
+        'keyword',
+        'rootSchema',
+        'schema',
+      ]);
+    } finally {
+      Combinators.getIndexOfFittingSchema = getIndexOfFittingSchema;
+    }
+  }
+);
+
+test.serial(
+  'mapStateToAllOfProps - does not determine a fitting subschema',
+  (t) => {
+    const getIndexOfFittingSchema = Combinators.getIndexOfFittingSchema;
+    let called = false;
+    try {
+      Combinators.getIndexOfFittingSchema = () => {
+        called = true;
+        return 0;
+      };
+      const schema: JsonSchema7 = {
+        type: 'object',
+        properties: {
+          value: {
+            allOf: [
+              { type: 'object', properties: { foo: { type: 'string' } } },
+              { type: 'object', properties: { bar: { type: 'string' } } },
+            ],
+          },
+        },
+      };
+      const uischema: ControlElement = {
+        type: 'Control',
+        scope: '#/properties/value',
+      };
+      const state: JsonFormsState = {
+        jsonforms: {
+          core: {
+            ajv: createAjv(),
+            schema,
+            data: { value: { foo: 'foo' } },
+            uischema,
+            errors: [] as ErrorObject[],
+          },
+          uischemas: [],
+        },
+      };
+      const props = mapStateToAllOfProps(state, { uischema });
+      t.false(called);
+      t.false('indexOfFittingSchema' in props);
+      t.deepEqual(props.data, { foo: 'foo' });
+      t.is(props.schema, schema.properties.value);
+      t.is(props.rootSchema, schema);
+      t.deepEqual(props.uischemas, []);
+    } finally {
+      Combinators.getIndexOfFittingSchema = getIndexOfFittingSchema;
+    }
+  }
+);
 
 test('mapStateToControlProps - i18n - mapStateToControlProps should not crash without i18n', (t) => {
   const ownProps = {

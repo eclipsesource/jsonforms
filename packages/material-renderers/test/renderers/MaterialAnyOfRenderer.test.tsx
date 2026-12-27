@@ -271,6 +271,53 @@ describe('Material anyOf renderer', () => {
     return donePromise;
   });
 
+  it('should select the tab identified by the custom type property', () => {
+    const schema = {
+      type: 'object',
+      properties: {
+        value: {
+          'x-jsf-type-property': 'variant',
+          anyOf: [
+            {
+              title: 'Foo',
+              type: 'object',
+              properties: {
+                variant: { const: 'foo' },
+                foo: { type: 'string' },
+              },
+            },
+            {
+              title: 'Bar',
+              type: 'object',
+              properties: {
+                variant: { const: 'bar' },
+                bar: { type: 'string' },
+              },
+            },
+          ],
+        },
+      },
+    };
+    const uischema: ControlElement = {
+      type: 'Control',
+      scope: '#/properties/value',
+    };
+    wrapper = mount(
+      <JsonForms
+        data={{ value: { variant: 'bar', bar: 'bar' } }}
+        schema={schema}
+        uischema={uischema}
+        renderers={materialRenderers}
+      />
+    );
+    expect(wrapper.find(MaterialAnyOfRenderer).length).toBeTruthy();
+
+    const firstTab = wrapper.find('button').at(0);
+    const secondTab = wrapper.find('button').at(1);
+    expect(firstTab.html()).not.toContain('Mui-selected');
+    expect(secondTab.html()).toContain('Mui-selected');
+  });
+
   it('should be hideable', () => {
     const schema = {
       type: 'object',

@@ -154,27 +154,27 @@ describe('Material oneOf renderer', () => {
     expect(secondTab.html()).toContain('Mui-selected');
   });
 
-  it('should render and select second tab due to schema with additionalProperties', () => {
+  it('should render and select second tab due to type property', () => {
     const schema = {
       type: 'object',
       properties: {
         value: {
           oneOf: [
             {
-              title: 'String',
+              title: 'Foo',
               type: 'object',
               properties: {
+                type: { const: 'foo' },
                 foo: { type: 'string' },
               },
-              additionalProperties: false,
             },
             {
-              title: 'Number',
+              title: 'Bar',
               type: 'object',
               properties: {
+                type: { const: 'bar' },
                 bar: { type: 'string' },
               },
-              additionalProperties: false,
             },
           ],
         },
@@ -186,7 +186,7 @@ describe('Material oneOf renderer', () => {
       scope: '#/properties/value',
     };
     const data = {
-      value: { bar: 'bar' },
+      value: { type: 'bar', bar: 'bar' },
     };
     wrapper = mount(
       <JsonForms
@@ -202,27 +202,80 @@ describe('Material oneOf renderer', () => {
     expect(secondTab.html()).toContain('Mui-selected');
   });
 
-  it('should render and select second tab due to schema with required', () => {
+  it('should render and select second tab due to custom type property', () => {
+    const schema = {
+      type: 'object',
+      properties: {
+        value: {
+          'x-jsf-type-property': 'variant',
+          oneOf: [
+            {
+              title: 'Foo',
+              type: 'object',
+              properties: {
+                variant: { const: 'foo' },
+                foo: { type: 'string' },
+              },
+              required: ['foo'],
+            },
+            {
+              title: 'Bar',
+              type: 'object',
+              properties: {
+                variant: { const: 'bar' },
+                bar: { type: 'string' },
+              },
+              required: ['bar'],
+            },
+          ],
+        },
+      },
+    };
+    const uischema: ControlElement = {
+      type: 'Control',
+      label: 'Value',
+      scope: '#/properties/value',
+    };
+    const data = {
+      value: { variant: 'bar', bar: 'bar' },
+    };
+    wrapper = mount(
+      <JsonForms
+        data={data}
+        schema={schema}
+        uischema={uischema}
+        renderers={materialRenderers}
+      />
+    );
+    expect(wrapper.find(MaterialOneOfRenderer).length).toBeTruthy();
+
+    const secondTab = wrapper.find(Tab).at(1);
+    expect(secondTab.html()).toContain('Mui-selected');
+  });
+
+  it('should render and select first tab if no type property identifies a subschema', () => {
     const schema = {
       type: 'object',
       properties: {
         value: {
           oneOf: [
             {
-              title: 'String',
+              title: 'Foo',
               type: 'object',
               properties: {
                 foo: { type: 'string' },
               },
               required: ['foo'],
+              additionalProperties: false,
             },
             {
-              title: 'Number',
+              title: 'Bar',
               type: 'object',
               properties: {
                 bar: { type: 'string' },
               },
               required: ['bar'],
+              additionalProperties: false,
             },
           ],
         },
@@ -246,8 +299,76 @@ describe('Material oneOf renderer', () => {
     );
     expect(wrapper.find(MaterialOneOfRenderer).length).toBeTruthy();
 
-    const secondTab = wrapper.find(Tab).at(1);
-    expect(secondTab.html()).toContain('Mui-selected');
+    const firstTab = wrapper.find(Tab).at(0);
+    expect(firstTab.html()).toContain('Mui-selected');
+  });
+
+  it('should select the tab again after switching to it and remounting', async () => {
+    const schema = {
+      type: 'object',
+      properties: {
+        value: {
+          oneOf: [
+            {
+              title: 'Foo',
+              type: 'object',
+              properties: {
+                type: { const: 'foo', default: 'foo' },
+                foo: { type: 'string' },
+              },
+            },
+            {
+              title: 'Bar',
+              type: 'object',
+              properties: {
+                type: { const: 'bar', default: 'bar' },
+                bar: { type: 'string' },
+              },
+            },
+          ],
+        },
+      },
+    };
+    const uischema: ControlElement = {
+      type: 'Control',
+      label: 'Value',
+      scope: '#/properties/value',
+    };
+    let changedData: any;
+    const onChange = ({ data }: { data: any }) => {
+      changedData = data;
+    };
+
+    wrapper = mount(
+      <JsonForms
+        data={{ value: { type: 'foo', foo: 'foo' } }}
+        schema={schema}
+        uischema={uischema}
+        renderers={materialRenderers}
+        onChange={onChange}
+      />
+    );
+    expect(wrapper.find(Tab).at(0).html()).toContain('Mui-selected');
+
+    selectOneOfTab(wrapper, 1, true);
+    // wait for the debounced change event
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    // the default value of the selected subschema contains its type property
+    expect(changedData).toEqual({ value: { type: 'bar' } });
+    expect(wrapper.find(Tab).at(1).html()).toContain('Mui-selected');
+
+    wrapper.unmount();
+    wrapper = mount(
+      <JsonForms
+        data={changedData}
+        schema={schema}
+        uischema={uischema}
+        renderers={materialRenderers}
+      />
+    );
+    expect(wrapper.find(Tab).at(0).html()).not.toContain('Mui-selected');
+    expect(wrapper.find(Tab).at(1).html()).toContain('Mui-selected');
   });
 
   it('should add an item at correct path', (done) => {

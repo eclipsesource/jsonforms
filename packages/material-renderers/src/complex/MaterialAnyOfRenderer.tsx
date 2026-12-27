@@ -54,7 +54,7 @@ export const MaterialAnyOfRenderer = ({
   id,
   data,
 }: CombinatorRendererProps) => {
-  const [selectedAnyOf, setSelectedAnyOf] = useState(indexOfFittingSchema || 0);
+  const [selectedAnyOf, setSelectedAnyOf] = useState(indexOfFittingSchema);
   const [confirmDialogOpen, setConfirmDialogOpen] = useState(false);
   const [newSelectedIndex, setNewSelectedIndex] = useState(0);
 

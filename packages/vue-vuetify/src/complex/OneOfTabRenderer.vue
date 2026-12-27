@@ -121,7 +121,7 @@ const controlRenderer = defineComponent({
     const input = useJsonFormsOneOfControl(props);
     const control = input.control.value;
 
-    const selectedIndex = ref(control.indexOfFittingSchema || 0);
+    const selectedIndex = ref(control.indexOfFittingSchema);
     const selectIndex = ref(selectedIndex.value);
     const newSelectedIndex = ref(0);
     const dialog = ref(false);

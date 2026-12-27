@@ -31,6 +31,7 @@ export const schema = {
     address: {
       type: 'object',
       properties: {
+        type: { const: 'address', default: 'address' },
         street_address: { type: 'string' },
         city: { type: 'string' },
         state: { type: 'string' },
@@ -41,6 +42,7 @@ export const schema = {
     user: {
       type: 'object',
       properties: {
+        type: { const: 'user', default: 'user' },
         name: { type: 'string' },
         mail: { type: 'string' },
       },
@@ -80,6 +82,7 @@ export const uischema = {
 const data = {
   name: 'test',
   addressOrUser: {
+    type: 'user',
     name: 'User',
     mail: 'mail@example.com',
   },
@@ -234,6 +237,7 @@ const schema_1273 = {
   type: 'object',
   properties: {
     quantity: {
+      'x-jsf-type-property': 'quantityType',
       oneOf: [
         {
           $ref: '#/definitions/unrangedQuantity',
@@ -249,6 +253,7 @@ const schema_1273 = {
       title: 'Value',
       type: 'object',
       properties: {
+        quantityType: { const: 'value', default: 'value' },
         value: {
           type: 'number',
         },
@@ -262,6 +267,7 @@ const schema_1273 = {
       title: 'Range',
       type: 'object',
       properties: {
+        quantityType: { const: 'range', default: 'range' },
         valueLow: {
           type: 'number',
         },
@@ -296,6 +302,7 @@ const schema_1273_simple = {
 
 const data_1273 = {
   quantity: {
+    quantityType: 'range',
     valueLow: 1,
     valueHigh: 100,
     unit: 'kg',

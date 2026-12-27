@@ -84,7 +84,7 @@ import {
   getUiSchema,
 } from '../store';
 import { isInherentlyEnabled, isInherentlyReadonly } from './util';
-import { CombinatorKeyword } from './combinators';
+import { CombinatorKeyword, Combinators } from './combinators';
 import isEqual from 'lodash/isEqual';
 
 const move = (array: any[], index: number, delta: number) => {
@@ -1152,83 +1152,94 @@ export interface StatePropsOfCombinator extends StatePropsOfControl {
   rootSchema: JsonSchema;
   path: string;
   id: string;
+  /**
+   * The index of the subschema which is initially selected.
+   * Determined via `Combinators.getIndexOfFittingSchema`.
+   * If no subschema fits the data, this is `0`, i.e. the first subschema.
+   * It is `0` as well if the combinator has no subschemas.
+   */
   indexOfFittingSchema: number;
   uischemas: JsonFormsUISchemaRegistryEntry[];
   data: any;
 }
 
+/**
+ * State props of an `allOf` combinator.
+ * As all subschemas of an `allOf` apply at the same time, there is no fitting subschema to select.
+ */
+export type StatePropsOfAllOf = Omit<
+  StatePropsOfCombinator,
+  'indexOfFittingSchema'
+>;
+
+const mapStateToCombinatorBaseProps = (
+  state: JsonFormsState,
+  ownProps: OwnPropsOfControl
+): StatePropsOfAllOf => ({
+  ...mapStateToControlProps(state, ownProps),
+  uischemas: getUISchemas(state),
+});
+
+/**
+ * Map state to combinator renderer props.
+ * The initially selected subschema is determined via `Combinators.getIndexOfFittingSchema`.
+ *
+ * @param state the store's state
+ * @param ownProps any own props
+ * @param keyword the combinator keyword
+ * @returns {StatePropsOfCombinator} state props for a combinator
+ */
 export const mapStateToCombinatorRendererProps = (
   state: JsonFormsState,
   ownProps: OwnPropsOfControl,
   keyword: CombinatorKeyword
 ): StatePropsOfCombinator => {
-  const { data, schema, rootSchema, i18nKeyPrefix, label, ...props } =
-    mapStateToControlProps(state, ownProps);
+  const props = mapStateToCombinatorBaseProps(state, ownProps);
 
-  const ajv = state.jsonforms.core.ajv;
-  const structuralKeywords = [
-    'required',
-    'additionalProperties',
-    'type',
-    'enum',
-    'const',
-  ];
-  const dataIsValid = (errors: ErrorObject[]): boolean => {
-    return (
-      !errors ||
-      errors.length === 0 ||
-      !errors.find((e) => structuralKeywords.indexOf(e.keyword) !== -1)
-    );
-  };
-  let indexOfFittingSchema: number;
-  // TODO instead of compiling the combinator subschemas we can compile the original schema
-  // without the combinator alternatives and then revalidate and check the errors for the
-  // element
-  for (let i = 0; i < schema[keyword]?.length; i++) {
-    try {
-      let _schema = schema[keyword][i];
-      if (_schema.$ref) {
-        _schema = Resolve.schema(rootSchema, _schema.$ref, rootSchema);
-      }
-      const valFn = ajv.compile(_schema);
-      valFn(data);
-      if (dataIsValid(valFn.errors)) {
-        indexOfFittingSchema = i;
-        break;
-      }
-    } catch (error) {
-      console.debug(
-        "Combinator subschema is not self contained, can't hand it over to AJV"
-      );
-    }
-  }
+  const indexOfFittingSchema = Combinators.getIndexOfFittingSchema({
+    data: props.data,
+    keyword,
+    schema: props.schema,
+    rootSchema: props.rootSchema,
+  });
+
+  const subSchemaCount = props.schema?.[keyword]?.length ?? 0;
 
   return {
-    data,
-    schema,
-    rootSchema,
     ...props,
-    i18nKeyPrefix,
-    label,
-    indexOfFittingSchema,
-    uischemas: getUISchemas(state),
+    // fall back to the first subschema if no subschema fits
+    // or a custom function returns an invalid index
+    indexOfFittingSchema:
+      Number.isInteger(indexOfFittingSchema) &&
+      indexOfFittingSchema >= 0 &&
+      indexOfFittingSchema < subSchemaCount
+        ? indexOfFittingSchema
+        : 0,
   };
 };
 
 export interface CombinatorRendererProps
   extends StatePropsOfCombinator,
     DispatchPropsOfControl {}
+
+/**
+ * Props of an `allOf` combinator renderer.
+ */
+export type AllOfRendererProps = Omit<
+  CombinatorRendererProps,
+  'indexOfFittingSchema'
+>;
+
 /**
  * Map state to all of renderer props.
  * @param state the store's state
  * @param ownProps any own props
- * @returns {StatePropsOfCombinator} state props for a combinator
+ * @returns {StatePropsOfAllOf} state props for an allOf combinator
  */
 export const mapStateToAllOfProps = (
   state: JsonFormsState,
   ownProps: OwnPropsOfControl
-): StatePropsOfCombinator =>
-  mapStateToCombinatorRendererProps(state, ownProps, 'allOf');
+): StatePropsOfAllOf => mapStateToCombinatorBaseProps(state, ownProps);
 
 export const mapStateToAnyOfProps = (
   state: JsonFormsState,

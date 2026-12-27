@@ -40,6 +40,7 @@ const uischemaWithVariousTypes = {
 
 const schema = {
   title: 'My Object',
+  'x-jsf-type-property': 'variant',
   oneOf: [
     {
       title: 'Variant A',
@@ -68,6 +69,28 @@ const schema = {
 const uischema = {
   type: 'Control',
   scope: '#',
+};
+
+const schemaWithTypeProperty = {
+  title: 'My Object',
+  oneOf: [
+    {
+      title: 'Variant A',
+      type: 'object',
+      properties: {
+        type: { const: 'a', default: 'a' },
+        a: { type: 'string' },
+      },
+    },
+    {
+      title: 'Variant B',
+      type: 'object',
+      properties: {
+        type: { const: 'b', default: 'b' },
+        b: { type: 'string' },
+      },
+    },
+  ],
 };
 
 describe('OneOfRenderer.vue', () => {
@@ -136,7 +159,7 @@ describe('OneOfRenderer.vue', () => {
     await oneOfSelect.setValue('1');
 
     expect(dialog.element.open).to.be.false;
-    expect(wrapper.vm.data).to.deep.equal({});
+    expect(wrapper.vm.data).to.deep.equal({ oneOfProp: [] });
   });
 
   it('allows adding items after switching from object to array', async () => {
@@ -158,6 +181,67 @@ describe('OneOfRenderer.vue', () => {
     await addButton.trigger('click');
 
     expect(wrapper.vm.data).to.deep.equal({ oneOfProp: [''] });
+  });
+
+  it('selects the first subschema without data', () => {
+    const wrapper = mountJsonForms(
+      {},
+      schemaWithVariousTypes,
+      uischemaWithVariousTypes
+    );
+    const oneOfSelect = wrapper.find('select');
+    expect(oneOfSelect.element.value).to.equal('0');
+    // the boolean subschema is rendered as a checkbox
+    expect(wrapper.find('input[type="checkbox"]').exists()).to.be.true;
+    expect(wrapper.vm.data).to.deep.equal({});
+  });
+
+  it('selects the subschema again after switching to it and remounting', async () => {
+    const wrapper = mountJsonForms(
+      { type: 'a', a: 'a' },
+      schemaWithTypeProperty,
+      uischema
+    );
+    const oneOfSelect = wrapper.find('select');
+    expect(oneOfSelect.element.value).to.equal('0');
+
+    await oneOfSelect.setValue('1');
+    const confirmButton = wrapper.find('dialog button:last-child');
+    await confirmButton.trigger('click');
+
+    // the default value of the selected subschema contains its type property
+    expect(wrapper.vm.data).to.deep.equal({ type: 'b' });
+    expect(oneOfSelect.element.value).to.equal('1');
+
+    const data = wrapper.vm.data;
+    wrapper.unmount();
+    const remounted = mountJsonForms(data, schemaWithTypeProperty, uischema);
+    expect(remounted.find('select').element.value).to.equal('1');
+    remounted.unmount();
+  });
+
+  it('selects the subschema again after switching to it without data and remounting', async () => {
+    const nestedSchema = {
+      type: 'object',
+      properties: { variant: schemaWithTypeProperty },
+    };
+    const nestedUischema = { type: 'Control', scope: '#/properties/variant' };
+    const wrapper = mountJsonForms({}, nestedSchema, nestedUischema);
+    const oneOfSelect = wrapper.find('select');
+    expect(oneOfSelect.element.value).to.equal('0');
+
+    await oneOfSelect.setValue('1');
+
+    // without data, no confirmation is needed and the default value is written directly
+    expect(wrapper.find('dialog').element.open).to.be.false;
+    expect(wrapper.vm.data).to.deep.equal({ variant: { type: 'b' } });
+    expect(oneOfSelect.element.value).to.equal('1');
+
+    const data = wrapper.vm.data;
+    wrapper.unmount();
+    const remounted = mountJsonForms(data, nestedSchema, nestedUischema);
+    expect(remounted.find('select').element.value).to.equal('1');
+    remounted.unmount();
   });
 
   it('render has a class', () => {

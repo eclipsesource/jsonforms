@@ -60,7 +60,7 @@ export const MaterialOneOfRenderer = ({
   data,
 }: CombinatorRendererProps) => {
   const [confirmDialogOpen, setConfirmDialogOpen] = useState(false);
-  const [selectedIndex, setSelectedIndex] = useState(indexOfFittingSchema || 0);
+  const [selectedIndex, setSelectedIndex] = useState(indexOfFittingSchema);
   const [newSelectedIndex, setNewSelectedIndex] = useState(0);
   const handleClose = useCallback(
     () => setConfirmDialogOpen(false),
