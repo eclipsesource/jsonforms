@@ -28,7 +28,13 @@ import { MaterialTextControl } from '../../src/controls/MaterialTextControl';
 import { MaterialInputControl } from '../../src/controls/MaterialInputControl';
 import { MuiInputText } from '../../src/mui-controls/MuiInputText';
 import Adapter from '@wojtekmaj/enzyme-adapter-react-17';
-import { ControlElement, ControlProps } from '@jsonforms/core';
+import {
+  ControlElement,
+  ControlProps,
+  createTranslator,
+} from '@jsonforms/core';
+import { JsonFormsStateProvider } from '@jsonforms/react';
+import { initCore } from './util';
 import { InputAdornment, OutlinedInput } from '@mui/material';
 
 Enzyme.configure({ adapter: new Adapter() });
@@ -104,6 +110,38 @@ describe('Material text control', () => {
       'display',
       'none'
     );
+  });
+
+  it('keeps the default accessible clear button label without a translator', () => {
+    wrapper = mount(createMaterialTextControl(defaultControlProps()));
+    expect(wrapper.find('button').prop('aria-label')).toBe('Clear input field');
+  });
+
+  it('translates the accessible clear button label and updates it with the translator', () => {
+    const props = defaultControlProps();
+    const core = initCore(schema, uischema, { foo: 'some text' });
+    const translate = createTranslator((id) =>
+      id === 'input.clear' ? 'Eingabefeld leeren' : undefined
+    );
+    wrapper = mount(
+      <JsonFormsStateProvider
+        initState={{ core, renderers: [], i18n: { translate } }}
+      >
+        {createMaterialTextControl(props)}
+      </JsonFormsStateProvider>
+    );
+    expect(wrapper.find('button').prop('aria-label')).toBe(
+      'Eingabefeld leeren'
+    );
+
+    const changedTranslate = createTranslator((id) =>
+      id === 'input.clear' ? 'پاک کردن ورودی' : undefined
+    );
+    wrapper.setProps({
+      initState: { core, renderers: [], i18n: { translate: changedTranslate } },
+    });
+    wrapper.update();
+    expect(wrapper.find('button').prop('aria-label')).toBe('پاک کردن ورودی');
   });
 
   it('hides clear button when data is undefined', () => {

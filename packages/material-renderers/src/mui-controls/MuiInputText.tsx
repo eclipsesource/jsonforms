@@ -22,8 +22,13 @@
   OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
   THE SOFTWARE.
 */
-import React, { useState } from 'react';
-import { CellProps, WithClassname } from '@jsonforms/core';
+import React, { useMemo, useState } from 'react';
+import {
+  CellProps,
+  WithClassname,
+  defaultJsonFormsI18nState,
+} from '@jsonforms/core';
+import { useJsonForms } from '@jsonforms/react';
 import IconButton from '@mui/material/IconButton';
 import InputAdornment from '@mui/material/InputAdornment';
 import { InputBaseComponentProps } from '@mui/material/InputBase';
@@ -32,6 +37,7 @@ import { useTheme } from '@mui/material/styles';
 import merge from 'lodash/merge';
 import Close from '@mui/icons-material/Close';
 import {
+  i18nDefaults,
   JsonFormsTheme,
   WithInputProps,
   useDebouncedChange,
@@ -68,6 +74,17 @@ export const MuiInputText = React.memo(function MuiInputText(
     label,
     inputComponent,
   } = props;
+  const translate =
+    useJsonForms().i18n?.translate ?? defaultJsonFormsI18nState.translate;
+  const clearButtonLabel = useMemo(
+    () =>
+      translate('input.clear', i18nDefaults['input.clear'], {
+        schema,
+        uischema,
+        path,
+      }),
+    [translate, schema, uischema, path]
+  );
   const InputComponent = useInputComponent();
   const maxLength = schema.maxLength;
   const appliedUiSchemaOptions = merge({}, config, uischema.options);
@@ -145,7 +162,7 @@ export const MuiInputText = React.memo(function MuiInputText(
         <>
           <InputAdornment position='end' style={clearButtonStyle}>
             <IconButton
-              aria-label='Clear input field'
+              aria-label={clearButtonLabel}
               onClick={onClear}
               size='large'
             >
