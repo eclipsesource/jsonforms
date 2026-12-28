@@ -84,9 +84,10 @@ export class GetProps implements PipeTransform {
         class="mat-elevation-z8"
         [trackBy]="trackElement"
       >
-        <ng-container matColumnDef="action" stickyEnd>
+        <ng-container [matColumnDef]="actionColumn" stickyEnd>
           <tr>
             <th
+              class="jsonforms-actions-column"
               mat-header-cell
               *matHeaderCellDef
               [ngClass]="{ 'sort-column': uischema?.options?.showSortButtons }"
@@ -104,6 +105,7 @@ export class GetProps implements PipeTransform {
           </tr>
           <tr>
             <td
+              class="jsonforms-actions-column"
               [ngClass]="{ 'sort-column': uischema?.options?.showSortButtons }"
               mat-cell
               *matCellDef="
@@ -170,7 +172,7 @@ export class GetProps implements PipeTransform {
   `,
   styles: [
     'table {width: 100%;}',
-    '.cdk-column-action { width: 15%;}',
+    '.jsonforms-actions-column { width: 15%;}',
     '.sort-column { min-width: 12vw;}',
     '.table-container {max-width: 100%; overflow: auto;}',
   ],
@@ -187,6 +189,7 @@ export class GetProps implements PipeTransform {
 export class TableRenderer extends JsonFormsArrayControl implements OnInit {
   detailUiSchema: UISchemaElement;
   displayedColumns: string[];
+  actionColumn = 'action';
   items: ColumnDescription[];
   readonly columnsToIgnore = ['array', 'object'];
   addItem: (path: string, value: any) => () => void;
@@ -203,8 +206,13 @@ export class TableRenderer extends JsonFormsArrayControl implements OnInit {
   ) {
     this.items = this.generateCells(props.schema, props.path);
     this.displayedColumns = this.items.map((item) => item.property);
+    // Keep the actions column distinct from schema property names.
+    this.actionColumn = 'action';
+    while (this.displayedColumns.includes(this.actionColumn)) {
+      this.actionColumn = `_${this.actionColumn}`;
+    }
     if (this.isEnabled()) {
-      this.displayedColumns.push('action');
+      this.displayedColumns.push(this.actionColumn);
     }
     this.translations = props.translations;
   }

@@ -162,6 +162,70 @@ describe('Table', () => {
     component = fixture.componentInstance;
   }));
 
+  it('renders action-named properties alongside row actions', waitForAsync(() => {
+    const schema = {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          action: { type: 'string' },
+          _action: { type: 'string' },
+        },
+      },
+    };
+    setupMockStore(fixture, {
+      uischema: uischema1,
+      schema,
+      data: [{ action: 'first', _action: 'second' }],
+      renderers,
+    });
+    fixture.detectChanges();
+    component.ngOnInit();
+    fixture.whenStable().then(() => {
+      expect(fixture.nativeElement.querySelectorAll('th').length).toBe(3);
+      expect(fixture.nativeElement.querySelectorAll('td').length).toBe(3);
+      const inputs = fixture.nativeElement.querySelectorAll('input');
+      expect(inputs.length).toBe(2);
+      expect(inputs[0].value).toBe('first');
+      expect(inputs[1].value).toBe('second');
+      const add = spyOn(component, 'add');
+      const remove = spyOn(component, 'remove');
+      const buttons = fixture.nativeElement.querySelectorAll('button');
+      expect(buttons.length).toBe(2);
+      buttons[0].click();
+      buttons[1].click();
+      expect(add).toHaveBeenCalled();
+      expect(remove).toHaveBeenCalledWith(0);
+    });
+  }));
+
+  it('renders action-named properties when disabled', waitForAsync(() => {
+    const schema = {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          action: { type: 'string' },
+          _action: { type: 'string' },
+        },
+      },
+    };
+    setupMockStore(fixture, {
+      uischema: uischema1,
+      schema,
+      data: [{ action: 'first', _action: 'second' }],
+      renderers,
+    });
+    component.disabled = true;
+    fixture.detectChanges();
+    component.ngOnInit();
+    fixture.whenStable().then(() => {
+      expect(fixture.nativeElement.querySelectorAll('th').length).toBe(2);
+      expect(fixture.nativeElement.querySelectorAll('td').length).toBe(2);
+      expect(fixture.nativeElement.querySelectorAll('button').length).toBe(0);
+    });
+  }));
+
   it('renders object array on root', waitForAsync(() => {
     setupMockStore(fixture, {
       uischema: uischema1,
