@@ -23,7 +23,12 @@
   THE SOFTWARE.
 */
 import * as React from 'react';
-import { ControlElement, JsonSchema, NOT_APPLICABLE } from '@jsonforms/core';
+import {
+  ControlElement,
+  JsonSchema,
+  NOT_APPLICABLE,
+  createTranslator,
+} from '@jsonforms/core';
 import TextCell, {
   materialTextCellTester,
 } from '../../src/cells/MaterialTextCell';
@@ -141,6 +146,23 @@ describe('Material text cell', () => {
   let wrapper: ReactWrapper;
 
   afterEach(() => wrapper.unmount());
+
+  it('translates the accessible clear button label in a text cell', () => {
+    const core = initCore(schema, uischema, data);
+    const translate = createTranslator((id) =>
+      id === 'input.clear' ? 'Eingabefeld leeren' : undefined
+    );
+    wrapper = mount(
+      <JsonFormsStateProvider
+        initState={{ renderers: materialRenderers, core, i18n: { translate } }}
+      >
+        <TextCell schema={schema} uischema={uischema} path='name' />
+      </JsonFormsStateProvider>
+    );
+    expect(wrapper.find('button').prop('aria-label')).toBe(
+      'Eingabefeld leeren'
+    );
+  });
 
   it('should autofocus via option', () => {
     const control: ControlElement = {
