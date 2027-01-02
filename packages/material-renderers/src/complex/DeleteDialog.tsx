@@ -22,7 +22,8 @@
   OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
   THE SOFTWARE.
 */
-import React from 'react';
+import React, { useEffect, useState } from 'react';
+import { Id } from '@jsonforms/core';
 import Button from '@mui/material/Button';
 import Dialog from '@mui/material/Dialog';
 import DialogActions from '@mui/material/DialogActions';
@@ -55,19 +56,26 @@ export const DeleteDialog = React.memo(function DeleteDialog({
   acceptText,
   declineText,
 }: DeleteDialogProps) {
+  const [dialogId] = useState(() => Id.createId('alert-dialog-confirmdelete'));
+  useEffect(
+    () => () => {
+      Id.removeId(dialogId);
+    },
+    [dialogId]
+  );
+  const titleId = `${dialogId}-title`;
+  const descriptionId = `${dialogId}-description`;
   return (
     <Dialog
       open={open}
       keepMounted
       onClose={onClose}
-      aria-labelledby='alert-dialog-confirmdelete-title'
-      aria-describedby='alert-dialog-confirmdelete-description'
+      aria-labelledby={titleId}
+      aria-describedby={descriptionId}
     >
-      <DialogTitle id='alert-dialog-confirmdelete-title'>{title}</DialogTitle>
+      <DialogTitle id={titleId}>{title}</DialogTitle>
       <DialogContent>
-        <DialogContentText id='alert-dialog-confirmdelete-description'>
-          {message}
-        </DialogContentText>
+        <DialogContentText id={descriptionId}>{message}</DialogContentText>
       </DialogContent>
       <DialogActions>
         <Button onClick={onCancel} color='primary'>

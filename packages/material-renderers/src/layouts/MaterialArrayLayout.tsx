@@ -23,7 +23,7 @@
   THE SOFTWARE.
 */
 import range from 'lodash/range';
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 import {
   ArrayLayoutProps,
   ArrayTranslations,
@@ -35,11 +35,17 @@ import map from 'lodash/map';
 import { ArrayLayoutToolbar } from './ArrayToolbar';
 import ExpandPanelRenderer from './ExpandPanelRenderer';
 import merge from 'lodash/merge';
+import { DeleteDialog } from '../complex/DeleteDialog';
 
 const MaterialArrayLayoutComponent = (
   props: ArrayLayoutProps & { translations: ArrayTranslations }
 ) => {
   const [expanded, setExpanded] = useState<string | boolean>(false);
+  const [pendingDelete, setPendingDelete] = useState<{
+    index: number;
+    path: string;
+    size: number;
+  }>();
   const innerCreateDefaultValue = useCallback(
     () => createDefaultValue(props.schema, props.rootSchema),
     [props.schema]
@@ -61,6 +67,7 @@ const MaterialArrayLayoutComponent = (
     uischema,
     errors,
     addItem,
+    removeItems,
     renderers,
     cells,
     label,
@@ -76,6 +83,31 @@ const MaterialArrayLayoutComponent = (
   const appliedUiSchemaOptions = merge({}, config, props.uischema.options);
   const doDisableAdd = disableAdd || appliedUiSchemaOptions.disableAdd;
   const doDisableRemove = disableRemove || appliedUiSchemaOptions.disableRemove;
+  const showConfirmationDialog =
+    appliedUiSchemaOptions.showConfirmationDialog === true;
+  const requestDelete = useCallback(
+    (index: number) => setPendingDelete({ index, path, size: data }),
+    [path, data]
+  );
+  const cancelDelete = useCallback(() => setPendingDelete(undefined), []);
+  const canConfirm =
+    pendingDelete !== undefined &&
+    enabled &&
+    !doDisableRemove &&
+    showConfirmationDialog &&
+    pendingDelete.path === path &&
+    pendingDelete.size === data;
+  useEffect(() => {
+    if (pendingDelete && !canConfirm) {
+      cancelDelete();
+    }
+  }, [pendingDelete, canConfirm, cancelDelete]);
+  const confirmDelete = useCallback(() => {
+    if (canConfirm) {
+      removeItems(path, [pendingDelete.index])();
+    }
+    cancelDelete();
+  }, [canConfirm, removeItems, path, pendingDelete, cancelDelete]);
 
   return (
     <div>
@@ -117,6 +149,9 @@ const MaterialArrayLayoutComponent = (
                 uischemas={uischemas}
                 translations={translations}
                 disableRemove={doDisableRemove}
+                requestDelete={
+                  showConfirmationDialog ? requestDelete : undefined
+                }
               />
             );
           })
@@ -124,6 +159,18 @@ const MaterialArrayLayoutComponent = (
           <p>{translations.noDataMessage}</p>
         )}
       </div>
+      {canConfirm && (
+        <DeleteDialog
+          open
+          onClose={cancelDelete}
+          onCancel={cancelDelete}
+          onConfirm={confirmDelete}
+          title={translations.deleteDialogTitle}
+          message={translations.deleteDialogMessage}
+          acceptText={translations.deleteDialogAccept}
+          declineText={translations.deleteDialogDecline}
+        />
+      )}
     </div>
   );
 };

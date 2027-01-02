@@ -38,9 +38,21 @@ import {
 } from '../../src/layouts';
 import Enzyme, { mount, ReactWrapper } from 'enzyme';
 import Adapter from '@wojtekmaj/enzyme-adapter-react-17';
-import { JsonForms, JsonFormsStateProvider } from '@jsonforms/react';
+import {
+  JsonForms,
+  JsonFormsStateProvider,
+  JsonFormsDispatch,
+} from '@jsonforms/react';
+import { act } from 'react-dom/test-utils';
 import { Accordion } from '@mui/material';
-import { createTesterContext, testTranslator, initCore } from './util';
+import {
+  createTesterContext,
+  testTranslator,
+  initCore,
+  TestEmitter,
+} from './util';
+import { DeleteDialog } from '../../src/complex/DeleteDialog';
+import Dialog from '@mui/material/Dialog';
 import { checkTooltip, checkTooltipTranslation } from './tooltipChecker';
 import { cloneDeep } from 'lodash';
 
@@ -696,6 +708,190 @@ describe('Material array layout', () => {
       .at(1)
       .find('button[aria-label="Move item down"]');
     expect(downButton.is('[disabled]')).toBe(true);
+  });
+
+  describe('delete confirmation', () => {
+    const mountArray = (options = {}, config = {}, readonly = false) => {
+      const uiSchema = { ...uischema, options };
+      const onChange = jest.fn();
+      wrapper = mount(
+        <JsonFormsStateProvider
+          initState={{
+            renderers: materialRenderers,
+            core: initCore(schema, uiSchema, cloneDeep(data)),
+            config,
+          }}
+        >
+          <TestEmitter onChange={onChange} />
+          <MaterialArrayLayout
+            schema={schema}
+            uischema={uiSchema}
+            enabled={!readonly}
+          />
+        </JsonFormsStateProvider>
+      );
+      return onChange;
+    };
+
+    const deleteItem = (index: number) =>
+      wrapper
+        .find('button[aria-label="Delete button"]')
+        .at(index)
+        .simulate('click');
+
+    const dialogButton = (text: string) =>
+      wrapper
+        .find(DeleteDialog)
+        .find('button')
+        .filterWhere((button) => button.text() === text);
+
+    const expectData = (onChange: jest.Mock, expected: any[]) =>
+      expect(
+        onChange.mock.calls[onChange.mock.calls.length - 1][0].data
+      ).toEqual(expected);
+
+    it('opens the dialog without deleting and removes only the confirmed item', () => {
+      const onChange = mountArray({ showConfirmationDialog: true });
+      deleteItem(1);
+      expectData(onChange, data);
+      expect(wrapper.find(DeleteDialog).prop('open')).toBe(true);
+      dialogButton('Yes').simulate('click');
+      expectData(onChange, [data[0]]);
+      expect(wrapper.find('button[aria-label="Delete button"]')).toHaveLength(
+        1
+      );
+    });
+
+    it('cancels without deleting and permits selecting a different item', () => {
+      const onChange = mountArray({}, { showConfirmationDialog: true });
+      deleteItem(1);
+      dialogButton('No').simulate('click');
+      expectData(onChange, data);
+      deleteItem(0);
+      dialogButton('Yes').simulate('click');
+      expectData(onChange, [data[1]]);
+    });
+
+    it('closes without deleting when the dialog is dismissed', () => {
+      const onChange = mountArray({ showConfirmationDialog: true });
+      deleteItem(0);
+      act(() => wrapper.find(Dialog).prop('onClose')({}, 'escapeKeyDown'));
+      wrapper.update();
+      expectData(onChange, data);
+      expect(wrapper.find(DeleteDialog).exists()).toBe(false);
+    });
+
+    it('deletes immediately by default', () => {
+      const onChange = mountArray();
+      deleteItem(1);
+      expectData(onChange, [data[0]]);
+      expect(wrapper.find(DeleteDialog).exists()).toBe(false);
+    });
+
+    it('allows the UI schema to override global confirmation', () => {
+      const onChange = mountArray(
+        { showConfirmationDialog: false },
+        { showConfirmationDialog: true }
+      );
+      deleteItem(1);
+      expectData(onChange, [data[0]]);
+      expect(wrapper.find(DeleteDialog).exists()).toBe(false);
+    });
+
+    it('does not expose removal when disabled', () => {
+      mountArray({ showConfirmationDialog: true, disableRemove: true });
+      expect(wrapper.find('button[aria-label="Delete button"]')).toHaveLength(
+        0
+      );
+      expect(wrapper.find(DeleteDialog).exists()).toBe(false);
+    });
+    it('does not expose removal in a read-only array', () => {
+      mountArray({ showConfirmationDialog: true }, {}, true);
+      expect(wrapper.find('button[aria-label="Delete button"]')).toHaveLength(
+        0
+      );
+    });
+
+    it('uses the translated dialog and correct nested array path with unique IDs', () => {
+      const rootSchema: JsonSchema7 = {
+        type: 'object',
+        properties: {
+          items: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                name: { type: 'string' },
+                choices: { type: 'array', items: { type: 'string' } },
+              },
+            },
+          },
+        },
+      };
+      const uiSchema: ControlElement = {
+        type: 'Control',
+        scope: '#/properties/items',
+        options: { showConfirmationDialog: true },
+      };
+      const nestedData = {
+        items: [
+          { name: 'first', choices: ['a'] },
+          { name: 'second', choices: ['b'] },
+        ],
+      };
+      const translated: Record<string, string> = {
+        deleteDialogTitle: 'Confirm removal',
+        deleteDialogMessage: 'Remove this entry?',
+        deleteDialogAccept: 'Remove',
+        deleteDialogDecline: 'Keep',
+      };
+      const translator: Translator = (key, fallback) =>
+        translated[key.split('.').pop()] ?? fallback;
+      const onChange = jest.fn();
+      wrapper = mount(
+        <JsonFormsStateProvider
+          initState={{
+            renderers: materialRenderers,
+            core: initCore(rootSchema, uiSchema, cloneDeep(nestedData)),
+            i18n: { translate: translator },
+          }}
+        >
+          <TestEmitter onChange={onChange} />
+          <JsonFormsDispatch schema={rootSchema} uischema={uiSchema} path='' />
+        </JsonFormsStateProvider>
+      );
+      expect(wrapper.find(MaterialArrayLayout).exists()).toBe(true);
+      wrapper
+        .find('Memo(ExpandPanelRendererComponent)')
+        .at(1)
+        .find('button[aria-label="Delete button"]')
+        .first()
+        .simulate('click');
+      const openDialog = wrapper
+        .find(DeleteDialog)
+        .filterWhere((dialog) => dialog.prop('open'));
+      expect(openDialog).toHaveLength(1);
+      expect(openDialog.prop('title')).toBe('Confirm removal');
+      expect(openDialog.prop('message')).toBe('Remove this entry?');
+      expect(openDialog.prop('declineText')).toBe('Keep');
+      const ids = wrapper
+        .find(Dialog)
+        .map((dialog) => dialog.prop('aria-labelledby'));
+      expect(ids.length).toBeGreaterThan(1);
+      expect(new Set(ids).size).toBe(ids.length);
+      expect(
+        onChange.mock.calls[onChange.mock.calls.length - 1][0].data
+      ).toEqual(nestedData);
+      openDialog
+        .find('button')
+        .filterWhere((button) => button.text() === 'Remove')
+        .simulate('click');
+      expect(
+        onChange.mock.calls[onChange.mock.calls.length - 1][0].data
+      ).toEqual({
+        items: [nestedData.items[0]],
+      });
+    });
   });
 
   it('add and delete buttons should exist if enabled', () => {

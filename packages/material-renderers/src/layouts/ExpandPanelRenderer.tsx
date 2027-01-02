@@ -62,6 +62,7 @@ interface OwnPropsOfExpandPanel {
   handleExpansion(panel: string): (event: any, expanded: boolean) => void;
   translations: ArrayTranslations;
   disableRemove?: boolean;
+  requestDelete?: (index: number) => void;
 }
 
 interface StatePropsOfExpandPanel extends OwnPropsOfExpandPanel {
@@ -115,6 +116,7 @@ const ExpandPanelRendererComponent = (props: ExpandPanelProps) => {
     config,
     translations,
     disableRemove,
+    requestDelete,
   } = props;
 
   const foundUISchema = useMemo(
@@ -211,7 +213,14 @@ const ExpandPanelRendererComponent = (props: ExpandPanelProps) => {
                         placement='bottom'
                       >
                         <IconButton
-                          onClick={removeItems(path, [index])}
+                          onClick={
+                            requestDelete
+                              ? (event) => {
+                                  event.stopPropagation();
+                                  requestDelete(index);
+                                }
+                              : removeItems(path, [index])
+                          }
                           style={iconStyle}
                           aria-label={translations.removeAriaLabel}
                           size='large'
