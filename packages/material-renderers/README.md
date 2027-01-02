@@ -119,3 +119,23 @@ In addition, EclipseSource also offers [professional support](https://jsonforms.
 ## Migration
 
 See our [migration guide](https://github.com/eclipsesource/jsonforms/blob/master/MIGRATION.md) when updating JSON Forms.
+
+### Confirm deletion in expandable array layouts
+
+For arrays displayed as expandable panels, deletion is immediate by default.
+Set `options.showConfirmationDialog` to `true` on the array control to ask
+for confirmation first:
+
+```json
+{
+  "type": "Control",
+  "scope": "#/properties/items",
+  "options": {
+    "showConfirmationDialog": true
+  }
+}
+```
+
+You can also set `showConfirmationDialog: true` in the form configuration.
+An explicit UI schema option takes precedence over that configuration.
+The existing array deletion dialog translations are used.
